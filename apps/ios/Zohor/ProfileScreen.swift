@@ -157,6 +157,22 @@ struct ProfileScreen: View {
             .padding(.top, 14)
             .accessibilityElement(children: .contain)
 
+            Button(action: appState.signOut) {
+                Text("تسجيل الخروج")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+            }
+            .buttonStyle(.plain)
+            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: ZohorTheme.radiusControl, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: ZohorTheme.radiusControl, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+            }
+            .padding(.horizontal, 24)
+            .accessibilityHint("إنهاء الجلسة والرجوع لشاشة الدخول")
+
             IdentityCard(
                 email: appState.session?.email,
                 profile: model.profile,

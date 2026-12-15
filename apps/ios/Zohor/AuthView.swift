@@ -28,6 +28,7 @@ struct AuthView: View {
     @State private var photo: UIImage?
     @State private var photoItem: PhotosPickerItem?
     @State private var isSubmitting = false
+    @State private var isSendingReset = false
     @State private var didAttemptSubmit = false
     @FocusState private var focusedField: AuthFieldFocus?
 
@@ -96,6 +97,9 @@ struct AuthView: View {
             form
             statusRegion
             submitButton
+            if mode == .signIn {
+                forgotPassword
+            }
             if mode == .signUp {
                 legalNotice
             }
@@ -312,6 +316,30 @@ struct AuthView: View {
             return mode == .signUp ? "جارٍ إنشاء الحساب" : "جارٍ الدخول"
         }
         return mode == .signUp ? "إنشاء حساب" : "دخول"
+    }
+
+    private var forgotPassword: some View {
+        Button {
+            Task { await sendPasswordReset() }
+        } label: {
+            Text(isSendingReset ? "جارٍ الإرسال" : "نسيت كلمة المرور")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white.opacity(0.78))
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: 44)
+        }
+        .buttonStyle(.plain)
+        .disabled(isSendingReset || !trimmedEmail.contains("@"))
+        .accessibilityLabel("نسيت كلمة المرور")
+        .accessibilityHint("يرسل رابط تعيين كلمة مرور جديدة إلى البريد المكتوب")
+    }
+
+    private func sendPasswordReset() async {
+        isSendingReset = true
+        let text = await appState.requestPasswordReset(for: trimmedEmail)
+        let sent = text.hasPrefix("أُرسل")
+        appState.showAuthNotice(text, issue: sent ? .success : .generic)
+        isSendingReset = false
     }
 
     private var modeSwitch: some View {
