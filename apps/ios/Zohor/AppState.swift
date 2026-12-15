@@ -187,15 +187,24 @@ final class AppState: ObservableObject {
     }
 
     func requestPasswordReset() async -> String {
-        guard let authClient, let email = session?.email.trimmingCharacters(in: .whitespacesAndNewlines), !email.isEmpty else {
-            return "تعذر إرسال رابط الاستعادة."
-        }
+        guard let email = session?.email else { return "تعذر إرسال رابط الاستعادة." }
+        return await requestPasswordReset(for: email)
+    }
+
+    func requestPasswordReset(for email: String) async -> String {
+        let clean = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard clean.contains("@") else { return "أدخل بريدك أولًا." }
+        guard let authClient else { return "تعذر إرسال رابط الاستعادة." }
         do {
-            try await authClient.recoverPassword(email: email)
-            return "أُرسل رابط تعيين كلمة المرور إلى بريدك المسجّل."
+            try await authClient.recoverPassword(email: clean)
+            return "أُرسل رابط تعيين كلمة المرور إلى بريدك."
         } catch {
             return (error as? LocalizedError)?.errorDescription ?? "تعذر إرسال رابط الاستعادة."
         }
+    }
+
+    func showAuthNotice(_ message: String, issue: AuthIssue) {
+        present(issue: issue, message: message)
     }
 
     func changePassword(to password: String) async -> String? {
