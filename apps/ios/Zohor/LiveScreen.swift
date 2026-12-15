@@ -819,9 +819,9 @@ struct LiveScreen: View {
             return ""
         }
         if !watchableLives.isEmpty || !model.voiceRooms.isEmpty {
-            return "بثوث قائمة — اضغط الاسم للدخول"
+            return "بثوث وقائمة — اضغط الاسم للدخول · بعدها جرّب التحدي ١ ضد ١"
         }
-        return "ابدأ بثك أو ادخل بثًا مباشرًا"
+        return "بدء بث أو غرفة صوت · التحدي يظهر بعد البث"
     }
 
     private var roomIdentityName: String {
@@ -1034,6 +1034,18 @@ struct LiveScreen: View {
             }
             .padding(.horizontal, 20)
             .padding(.top, 12)
+
+            if !isHosting && !isViewer && model.voiceRoom == nil {
+                LahzaLiveSignatureStrip(
+                    onOpenChallengeHint: {
+                        model.message = "ابدأ البث أولًا، ثم اضغط «تحدي» لدعوة مذيع ١ ضد ١."
+                    },
+                    onOpenMap: {
+                        appState.selectedTab = .map
+                    }
+                )
+                .padding(.top, 10)
+            }
 
             if let message = model.message, !message.isEmpty {
                 Text(message)

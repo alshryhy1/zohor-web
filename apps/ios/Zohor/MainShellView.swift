@@ -2,11 +2,25 @@ import SwiftUI
 
 struct MainShellView: View {
     @EnvironmentObject private var appState: AppState
+    @State private var showFirstLook = false
 
     var body: some View {
         ZStack {
             ZohorDusk()
             tabBody
+
+            if showFirstLook {
+                LahzaFirstLookSheet(
+                    onPick: { tab in
+                        appState.selectedTab = tab
+                    },
+                    onDismiss: {
+                        showFirstLook = false
+                    }
+                )
+                .transition(.opacity)
+                .zIndex(20)
+            }
         }
         .preferredColorScheme(.dark)
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -15,6 +29,11 @@ struct MainShellView: View {
             }
         }
         .environment(\.layoutDirection, .rightToLeft)
+        .onAppear {
+            if LahzaFirstLook.shouldPresent {
+                showFirstLook = true
+            }
+        }
     }
 
     @ViewBuilder

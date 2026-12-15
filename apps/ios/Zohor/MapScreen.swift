@@ -308,7 +308,7 @@ struct MapScreen: View {
             .ignoresSafeArea(edges: .top)
 
             VStack(spacing: 0) {
-                ZohorScreenHeader(title: "الخريطة", subtitle: "منشورات تنتهي خلال ساعات")
+                ZohorScreenHeader(title: "الخريطة", subtitle: "لقطات قريبة تختفي خلال ساعات — مو منشور دائم")
                     .padding(.horizontal, 20)
                     .padding(.top, 12)
 
