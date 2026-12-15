@@ -28,9 +28,9 @@ enum MomentsFeedScope: String, CaseIterable, Identifiable {
 
     var emptyDetail: String {
         switch self {
-        case .general: return "التقط أول لحظة لك وشاركها مع من حولك."
+        case .general: return "التقط لحظة، انشرها، أو انقلها للخريطة قبل ما تنتهي."
         case .friends: return "لحظات الأصدقاء المضافين تظهر هنا."
-        case .live: return "يظهر هنا من يبث الآن من أصدقائك والعام."
+        case .live: return "من يبث الآن — ادخل، أو ابدأ تحدي ١ ضد ١ من تبويب مباشر."
         }
     }
 }
