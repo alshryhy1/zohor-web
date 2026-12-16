@@ -382,7 +382,7 @@ struct MapScreen: View {
                     onClose: { showCapture = false },
                     onImage: { image in
                         showCapture = false
-                        model.beginPublish(.image(image))
+                        model.beginPublish(.image(MomentDateStamp.apply(image)))
                         Task { await model.loadFollowingPeople(using: appState.apiClient) }
                     },
                     onVideo: { data, filename, mime in

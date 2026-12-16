@@ -410,7 +410,7 @@ struct MomentsScreen: View {
                     onClose: { showCapture = false },
                     onImage: { image in
                         showCapture = false
-                        model.beginPublish(.image(image))
+                        model.beginPublish(.image(MomentDateStamp.apply(image)))
                         Task { await model.loadFollowingPeople(using: appState.apiClient) }
                     },
                     onVideo: { data, filename, mime in
@@ -1213,6 +1213,59 @@ struct MomentStage: View {
 
     private var accessibilityText: String {
         [arabicName, handle, tagLine].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+}
+
+enum MomentDateStamp {
+    static func apply(_ image: UIImage) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = image.scale
+        let renderer = UIGraphicsImageRenderer(size: image.size, format: format)
+        let lines = lines(for: Date())
+        return renderer.image { _ in
+            image.draw(in: CGRect(origin: .zero, size: image.size))
+            let width = image.size.width
+            let hero = UIFont.systemFont(ofSize: max(28, width * 0.05), weight: .bold)
+            let body = UIFont.systemFont(ofSize: max(18, width * 0.034), weight: .semibold)
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.alignment = .center
+            let cream = UIColor(red: 0.961, green: 0.902, blue: 0.784, alpha: 1)
+            let shadow = NSShadow()
+            shadow.shadowColor = UIColor.black.withAlphaComponent(0.55)
+            shadow.shadowOffset = CGSize(width: 0, height: 2)
+            shadow.shadowBlurRadius = 6
+            var y = image.size.height * 0.08
+            for (index, line) in lines.enumerated() {
+                let font = index == 0 ? hero : body
+                let rect = CGRect(x: width * 0.1, y: y, width: width * 0.8, height: font.lineHeight + 6)
+                (line as NSString).draw(in: rect, withAttributes: [
+                    .font: font,
+                    .foregroundColor: cream,
+                    .paragraphStyle: paragraph,
+                    .shadow: shadow,
+                ])
+                y += font.lineHeight + 4
+            }
+        }
+    }
+
+    private static func lines(for date: Date) -> [String] {
+        let locale = Locale(identifier: "ar_SA")
+        let day = DateFormatter()
+        day.locale = locale
+        day.dateFormat = "EEEE"
+        let gregorian = DateFormatter()
+        gregorian.locale = locale
+        gregorian.calendar = Calendar(identifier: .gregorian)
+        gregorian.dateFormat = "d MMMM y"
+        let hijri = DateFormatter()
+        hijri.locale = locale
+        hijri.calendar = Calendar(identifier: .islamicUmmAlQura)
+        hijri.dateFormat = "d MMMM y"
+        let time = DateFormatter()
+        time.locale = locale
+        time.dateFormat = "h:mm a"
+        return [day.string(from: date), gregorian.string(from: date), hijri.string(from: date), time.string(from: date)]
     }
 }
 
