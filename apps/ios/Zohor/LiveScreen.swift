@@ -1003,7 +1003,7 @@ struct LiveScreen: View {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .trailing, spacing: 4) {
                     Text("مباشر")
-                        .font(ZohorFont.display(34))
+                        .font(ZohorFont.display(40))
                         .foregroundStyle(ZohorTheme.ink)
                     if !headerSubtitle.isEmpty {
                         Text(headerSubtitle)
@@ -1908,8 +1908,8 @@ private struct LiveRoomChip: View {
                 }
             }
             .foregroundStyle(prominent || emphasis ? ZohorTheme.gold : .white)
-            .padding(.horizontal, prominent ? 18 : (iconOnly ? 0 : 14))
-            .frame(minWidth: iconOnly ? 42 : nil, minHeight: prominent ? 46 : 40)
+            .padding(.horizontal, prominent ? 22 : (iconOnly ? 0 : 14))
+            .frame(minWidth: prominent ? 148 : (iconOnly ? 44 : nil), minHeight: prominent ? 52 : 44)
             .background {
                 Capsule().fill(Color.white.opacity(0.08))
                 Capsule().strokeBorder(
@@ -2222,14 +2222,63 @@ private struct LiveHostStage: View {
             } else {
                 watchSurface
             }
-            LinearGradient(colors: [.clear, Color.black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
             if watching == nil && !isHosting {
-                Text(emptyHint)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.88))
+                idleLobby
+            } else {
+                LinearGradient(colors: [.clear, Color.black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: ZohorTheme.radiusMedia, style: .continuous))
+        .overlay {
+            if watching == nil && !isHosting {
+                RoundedRectangle(cornerRadius: ZohorTheme.radiusMedia, style: .continuous)
+                    .strokeBorder(ZohorTheme.gold.opacity(0.55), lineWidth: 1.5)
+            }
+        }
+    }
+
+    private var idleLobby: some View {
+        VStack(spacing: 22) {
+            ZStack {
+                Circle()
+                    .stroke(ZohorTheme.gold, lineWidth: 1.5)
+                    .frame(width: 96, height: 96)
+                Circle()
+                    .fill(ZohorTheme.gold.opacity(0.16))
+                    .frame(width: 74, height: 74)
+                Image(systemName: "video.fill")
+                    .font(.system(size: 30, weight: .semibold))
+                    .foregroundStyle(ZohorTheme.gold)
+            }
+            VStack(spacing: 8) {
+                Text("لا يوجد بث الآن")
+                    .font(ZohorFont.display(28))
+                    .foregroundStyle(.white)
+                Text("ابدأ من الزر العريض، أو افتح غرفة صوت")
+                    .font(ZohorFont.body(16))
+                    .foregroundStyle(.white.opacity(0.74))
+                    .multilineTextAlignment(.center)
+            }
+            HStack(spacing: 22) {
+                idleMark(symbol: "map", title: "الخريطة")
+                idleMark(symbol: "waveform", title: "صوت")
+                idleMark(symbol: "flag.fill", title: "تحدي")
+            }
+        }
+        .padding(.horizontal, 28)
+    }
+
+    private func idleMark(symbol: String, title: String) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: symbol)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(ZohorTheme.gold)
+                .frame(width: 44, height: 44)
+                .background(Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+            Text(title)
+                .font(ZohorFont.body(13))
+                .foregroundStyle(.white.opacity(0.86))
+        }
     }
 
     private var hasBackdrop: Bool {
