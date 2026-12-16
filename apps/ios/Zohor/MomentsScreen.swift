@@ -358,6 +358,7 @@ struct MomentsScreen: View {
     @StateObject private var model = MomentsFeedViewModel()
     @StateObject private var locator = DeviceLocator()
     @State private var showCapture = false
+    @State private var showLahzaKeep = false
     @State private var confirmDelete = false
     @State private var openedAccount: Moment?
 
@@ -405,12 +406,14 @@ struct MomentsScreen: View {
                     avatarUrl: account.avatarUrl,
                     onClose: { openedAccount = nil }
                 )
+            } else if showLahzaKeep {
+                LahzaKeepFlow(onClose: { showLahzaKeep = false })
             } else if showCapture {
                 MomentsCaptureStudio(
                     onClose: { showCapture = false },
                     onImage: { image in
                         showCapture = false
-                        model.beginPublish(.image(MomentDateStamp.apply(image)))
+                        model.beginPublish(.image(image))
                         Task { await model.loadFollowingPeople(using: appState.apiClient) }
                     },
                     onVideo: { data, filename, mime in
@@ -434,13 +437,13 @@ struct MomentsScreen: View {
                         MomentsCoverCopy(scope: model.scope)
                             .accessibilityLabel("جارٍ تجهيز اللحظات")
                         if model.scope != .live {
-                            MomentsCoverButton(isBusy: model.isCapturing, action: { showCapture = true })
+                            MomentsCoverButton(isBusy: model.isCapturing, action: { showCapture = true }, onKeep: { showLahzaKeep = true })
                         }
                         Spacer(minLength: 8)
                     case .empty:
                         MomentsCoverCopy(scope: model.scope)
                         if model.scope != .live {
-                            MomentsCoverButton(isBusy: model.isCapturing, action: { showCapture = true })
+                            MomentsCoverButton(isBusy: model.isCapturing, action: { showCapture = true }, onKeep: { showLahzaKeep = true })
                         }
                         Spacer(minLength: 8)
                     case .error(let message):
@@ -452,7 +455,7 @@ struct MomentsScreen: View {
                         Spacer(minLength: 0)
                         MomentsCoverCopy(scope: model.scope)
                         if model.scope != .live {
-                            MomentsCoverButton(isBusy: model.isCapturing, action: { showCapture = true })
+                            MomentsCoverButton(isBusy: model.isCapturing, action: { showCapture = true }, onKeep: { showLahzaKeep = true })
                         }
                         Spacer(minLength: 8)
                     case .populated(let moments):
@@ -464,7 +467,7 @@ struct MomentsScreen: View {
                             .padding(.horizontal, 16)
                             .padding(.top, 12)
                         if model.scope != .live {
-                            MomentsCoverButton(isBusy: model.isCapturing, action: { showCapture = true })
+                            MomentsCoverButton(isBusy: model.isCapturing, action: { showCapture = true }, onKeep: { showLahzaKeep = true })
                         }
                     }
 
@@ -1058,32 +1061,51 @@ private struct MomentsCoverCopy: View {
 private struct MomentsCoverButton: View {
     var isBusy: Bool = false
     let action: () -> Void
+    var onKeep: (() -> Void)? = nil
 
     var body: some View {
-        Button(action: action) {
-            ZStack {
-                Circle()
-                    .fill(ZohorTheme.gold)
-                if isBusy {
-                    ProgressView()
-                        .tint(.white)
-                } else {
-                    Image(systemName: "camera.fill")
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(.white)
+        HStack(spacing: 18) {
+            if let onKeep {
+                Button(action: onKeep) {
+                    Text("لحظة")
+                        .font(ZohorFont.title(16))
+                        .foregroundStyle(ZohorTheme.gold)
+                        .padding(.horizontal, 16)
+                        .frame(height: 44)
+                        .background {
+                            Capsule().strokeBorder(ZohorTheme.gold, lineWidth: 1.2)
+                        }
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("لحظة")
+                .accessibilityHint("تحفظ في الاستوديو لحالة واتساب أو للنشر لاحقًا")
             }
-            .frame(width: 64, height: 64)
-            .shadow(color: ZohorTheme.gold.opacity(0.35), radius: 8, y: 3)
+
+            Button(action: action) {
+                ZStack {
+                    Circle()
+                        .fill(ZohorTheme.gold)
+                    if isBusy {
+                        ProgressView()
+                            .tint(.white)
+                    } else {
+                        Image(systemName: "camera.fill")
+                            .font(.system(size: 22, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
+                }
+                .frame(width: 64, height: 64)
+                .shadow(color: ZohorTheme.gold.opacity(0.35), radius: 8, y: 3)
+            }
+            .buttonStyle(.plain)
+            .disabled(isBusy)
+            .accessibilityLabel(isBusy ? "جارٍ رفع اللحظة" : "التقاط لحظة")
+            .accessibilityHint("مسار رفع اللحظة الحالي")
+            .accessibilityAddTraits(.isButton)
         }
-        .buttonStyle(.plain)
-        .disabled(isBusy)
         .frame(maxWidth: .infinity)
         .padding(.top, 10)
         .padding(.bottom, 4)
-        .accessibilityLabel(isBusy ? "جارٍ رفع اللحظة" : "التقاط لحظة")
-        .accessibilityHint("مسار رفع اللحظة الحالي")
-        .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -1266,6 +1288,118 @@ enum MomentDateStamp {
         time.locale = locale
         time.dateFormat = "h:mm a"
         return [day.string(from: date), gregorian.string(from: date), hijri.string(from: date), time.string(from: date)]
+    }
+}
+
+private struct LahzaKeepFlow: View {
+    let onClose: () -> Void
+
+    @State private var preview: UIImage?
+    @State private var notice: String?
+    @State private var saving = false
+
+    var body: some View {
+        Group {
+            if let preview {
+                keepPreview(preview)
+            } else {
+                VStack(spacing: 0) {
+                    if let notice {
+                        Text(notice)
+                            .font(ZohorFont.body(14))
+                            .foregroundStyle(.white.opacity(0.8))
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 24)
+                            .padding(.top, 8)
+                    }
+                    MomentsCaptureStudio(
+                        title: "لحظة",
+                        onClose: onClose,
+                        onImage: { image in
+                            notice = nil
+                            preview = MomentDateStamp.apply(image)
+                        },
+                        onVideo: { _, _, _ in
+                            notice = "اختر صورة. اللحظة المختومة تُحفظ صورة في الاستوديو."
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    private func keepPreview(_ image: UIImage) -> some View {
+        VStack(spacing: 18) {
+            HStack {
+                Button("رجوع") { preview = nil }
+                    .font(ZohorFont.body(15))
+                    .foregroundStyle(.white.opacity(0.78))
+                    .disabled(saving)
+                Spacer()
+                Text("لحظة")
+                    .font(ZohorFont.title(20))
+                    .foregroundStyle(.white)
+                Spacer()
+                Button("إغلاق", action: onClose)
+                    .font(ZohorFont.body(15))
+                    .foregroundStyle(.white.opacity(0.78))
+                    .disabled(saving)
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 14)
+
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFit()
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .padding(.horizontal, 20)
+
+            if let notice {
+                Text(notice)
+                    .font(ZohorFont.body(15))
+                    .foregroundStyle(.white.opacity(0.82))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 28)
+            }
+
+            Button(action: { save(image) }) {
+                Text(saving ? "جارٍ الحفظ" : "حفظ في الاستوديو")
+                    .font(ZohorFont.title(17))
+                    .foregroundStyle(.black)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(ZohorTheme.gold, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(saving)
+            .padding(.horizontal, 24)
+            .padding(.bottom, 12)
+        }
+    }
+
+    private func save(_ image: UIImage) {
+        saving = true
+        notice = nil
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+            let allowed = status == .authorized || status == .limited
+            guard allowed else {
+                Task { @MainActor in
+                    saving = false
+                    notice = "يلزم السماح بحفظ الصور في الاستوديو."
+                }
+                return
+            }
+            PHPhotoLibrary.shared().performChanges {
+                PHAssetChangeRequest.creationRequestForAsset(from: image)
+            } completionHandler: { saved, _ in
+                Task { @MainActor in
+                    saving = false
+                    notice = saved
+                        ? "انحفظت في الاستوديو. ارسلها حالة واتساب، أو انشرها من الاستوديو هنا."
+                        : "تعذر الحفظ في الاستوديو."
+                }
+            }
+        }
     }
 }
 
@@ -1516,6 +1650,7 @@ private struct FlowHashtagChips: View {
 }
 
 struct MomentsCaptureStudio: View {
+    var title: String = "التقاط لحظة"
     let onClose: () -> Void
     let onImage: (UIImage) -> Void
     let onVideo: (Data, String, String) -> Void
@@ -1527,7 +1662,7 @@ struct MomentsCaptureStudio: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 0) {
             HStack {
-                Text("التقاط لحظة")
+                Text(title)
                     .font(.title2.weight(.bold))
                     .foregroundStyle(.white)
                 Spacer(minLength: 8)
