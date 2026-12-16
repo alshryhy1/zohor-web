@@ -139,7 +139,7 @@ struct ProfileScreen: View {
                         .font(ZohorFont.display(40))
                         .foregroundStyle(.white)
                         .minimumScaleFactor(0.75)
-                    Text("هويتك داخل لحظة")
+                    Text("هويتك داخل لحظاتك")
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.white.opacity(0.62))
                 }
@@ -971,7 +971,7 @@ private struct IdentityCard: View {
         }
         if !handle.isEmpty { return handle }
         if let email, let local = email.split(separator: "@").first { return String(local) }
-        return "حساب لحظة"
+        return "حساب لحظاتك"
     }
 }
 

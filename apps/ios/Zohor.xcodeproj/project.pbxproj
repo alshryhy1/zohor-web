@@ -437,7 +437,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Zohor/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "لحظة";
+				INFOPLIST_KEY_CFBundleDisplayName = "لحظاتك";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
 				INFOPLIST_KEY_NSCameraUsageDescription = "التقاط لحظات وبث الفيديو المباشر.";
@@ -476,7 +476,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Zohor/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "لحظة";
+				INFOPLIST_KEY_CFBundleDisplayName = "لحظاتك";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
 				INFOPLIST_KEY_NSCameraUsageDescription = "التقاط لحظات وبث الفيديو المباشر.";
