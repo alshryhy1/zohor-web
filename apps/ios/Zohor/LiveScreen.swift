@@ -1414,28 +1414,32 @@ struct LiveScreen: View {
                     Spacer(minLength: 0)
                     LiveRoomChip(title: "غرفة صوت") {
                         Task {
-                            guard let room = await model.startVoice(using: appState.apiClient),
-                                  let client = appState.apiClient,
-                                  let join = try? await client.agoraJoin(channel: room.channel, role: "host")
-                            else { return }
-                            agora.host(appId: join.appId, token: join.token, channel: room.channel, uid: join.uid, audioOnly: true)
-                            voiceMicJoined = true
+                            guard let room = await model.startVoice(using: appState.apiClient) else { return }
+                            if let client = appState.apiClient,
+                               let join = try? await client.agoraJoin(channel: room.channel, role: "host") {
+                                agora.host(appId: join.appId, token: join.token, channel: room.channel, uid: join.uid, audioOnly: true)
+                                voiceMicJoined = true
+                            } else {
+                                model.message = "الغرفة مفتوحة. الصوت يحتاج اتصال البث على هذا الجهاز."
+                            }
                         }
                     }
                     LiveRoomChip(title: model.isBusy ? "جارٍ البدء" : "بدء البث", emphasis: true) {
                         Task {
-                            guard let mine = await model.start(using: appState.apiClient),
-                                  let client = appState.apiClient,
-                                  let join = try? await client.agoraJoin(channel: mine.channel, role: "host")
-                            else { return }
+                            guard let mine = await model.start(using: appState.apiClient) else { return }
                             appState.isBroadcasting = true
-                            agora.host(
-                                appId: join.appId,
-                                token: join.token,
-                                channel: mine.channel,
-                                uid: join.uid,
-                                audioOnly: false
-                            )
+                            if let client = appState.apiClient,
+                               let join = try? await client.agoraJoin(channel: mine.channel, role: "host") {
+                                agora.host(
+                                    appId: join.appId,
+                                    token: join.token,
+                                    channel: mine.channel,
+                                    uid: join.uid,
+                                    audioOnly: false
+                                )
+                            } else {
+                                model.message = "البث محفوظ. الصورة والصوت يحتاجان اتصال البث على هذا الجهاز."
+                            }
                         }
                     }
                     .disabled(model.isBusy)
