@@ -2085,18 +2085,26 @@ actor ZohorAPIClient {
                 let user_id: String
                 let username: String
             }
-            _ = try await supabaseSend(
-                "POST",
-                path: "/rest/v1/map_posts",
-                json: MapBody(
-                    media_url: mediaUrl.absoluteString,
-                    lat: latitude,
-                    lng: longitude,
-                    expires_at: expires,
-                    user_id: session.userId,
-                    username: username
+            do {
+                _ = try await supabaseSend(
+                    "POST",
+                    path: "/rest/v1/map_posts",
+                    json: MapBody(
+                        media_url: mediaUrl.absoluteString,
+                        lat: latitude,
+                        lng: longitude,
+                        expires_at: expires,
+                        user_id: session.userId,
+                        username: username
+                    )
                 )
-            )
+            } catch {
+                throw ZohorAPIError.server(
+                    code: "map_insert_failed",
+                    message: "انحفظت اللحظة. تعذر وضعها على الخريطة.",
+                    status: 200
+                )
+            }
         }
     }
 

@@ -219,9 +219,17 @@ final class MomentsFeedViewModel: ObservableObject {
             captureMessage = "اختر وجهة نشر واحدة على الأقل."
             return
         }
-        if publish.onMap, latitude == nil || longitude == nil {
-            captureMessage = "يلزم الموقع لنشر اللقطة على الخريطة."
-            return
+        var options = publish
+        var mapSkipped = false
+        if options.onMap, latitude == nil || longitude == nil {
+            let hasOther = options.isPublic || options.isPrivate || !options.audienceIds.isEmpty
+            if hasOther {
+                options.onMap = false
+                mapSkipped = true
+            } else {
+                captureMessage = "الخريطة تحتاج الموقع. فعّل الموقع ثم أعد النشر."
+                return
+            }
         }
         switch draft {
         case .image(let image):
@@ -229,9 +237,12 @@ final class MomentsFeedViewModel: ObservableObject {
                 captureMessage = "تعذر قراءة الصورة."
                 return
             }
-            await upload(data: data, filename: "moment.jpg", mimeType: "image/jpeg", using: client, latitude: latitude, longitude: longitude)
+            await upload(data: data, filename: "moment.jpg", mimeType: "image/jpeg", using: client, latitude: latitude, longitude: longitude, options: options)
         case .video(let data, let filename, let mime):
-            await upload(data: data, filename: filename, mimeType: mime, using: client, latitude: latitude, longitude: longitude)
+            await upload(data: data, filename: filename, mimeType: mime, using: client, latitude: latitude, longitude: longitude, options: options)
+        }
+        if mapSkipped, captureMessage == nil {
+            captureMessage = "انحفظت اللحظة. ما طلعت في الخريطة لأن الموقع غير متاح."
         }
     }
 
@@ -241,7 +252,8 @@ final class MomentsFeedViewModel: ObservableObject {
         mimeType: String,
         using client: ZohorAPIClient?,
         latitude: Double?,
-        longitude: Double?
+        longitude: Double?,
+        options: MomentPublishOptions
     ) async {
         guard let client else {
             captureMessage = "تعذر رفع اللحظة."
@@ -254,8 +266,8 @@ final class MomentsFeedViewModel: ObservableObject {
             let url = try await client.uploadMomentMedia(data: data, filename: filename, mimeType: mimeType)
             try await client.createMoment(
                 mediaUrl: url,
-                description: publish.descriptionText,
-                options: publish,
+                description: options.descriptionText,
+                options: options,
                 latitude: latitude,
                 longitude: longitude
             )
@@ -263,6 +275,11 @@ final class MomentsFeedViewModel: ObservableObject {
             publish = MomentPublishOptions()
             await load(using: client)
         } catch {
+            if case .server(let code, _, _) = error as? ZohorAPIError, code == "map_insert_failed" {
+                draft = nil
+                publish = MomentPublishOptions()
+                await load(using: client)
+            }
             captureMessage = (error as? LocalizedError)?.errorDescription ?? "تعذر رفع اللحظة."
         }
     }
