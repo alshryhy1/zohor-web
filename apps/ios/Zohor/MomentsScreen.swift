@@ -1275,7 +1275,7 @@ enum MomentDateStamp {
             Line(text: copy.hijri, fontName: "Amiri-Regular", scale: 0.63, color: cream),
             Line(text: copy.time, fontName: "Tajawal-Medium", scale: 0.56, color: gold),
         ]
-        let side = min(size.width * 0.46, size.height * 0.42) * max(0.7, min(place.scale, 1.8))
+        let side = min(size.width * 0.32, size.height * 0.36) * min(2.5, max(0.5, place.scale))
         let inner = side * 0.62
         var hero = side * 0.15
         var fonts = specs.map { face($0.fontName, hero * $0.scale) }
@@ -1366,6 +1366,7 @@ private struct LahzaKeepFlow: View {
     @State private var saving = false
     @State private var center = CGPoint(x: 0.5, y: 0.28)
     @State private var stampScale: CGFloat = 1
+    @State private var pinchBase: CGFloat = 1
     @State private var rings = 1
     @State private var dragOrigin = CGPoint(x: 0.5, y: 0.28)
     @State private var soundURL: URL?
@@ -1393,6 +1394,9 @@ private struct LahzaKeepFlow: View {
                         onImage: { image in
                             notice = nil
                             center = CGPoint(x: 0.5, y: 0.28)
+                            dragOrigin = CGPoint(x: 0.5, y: 0.28)
+                            stampScale = 1
+                            pinchBase = 1
                             preview = image
                         },
                         onVideo: { _, _, _ in
@@ -1444,15 +1448,16 @@ private struct LahzaKeepFlow: View {
                             let beat = timeline.date.timeIntervalSinceReferenceDate
                             let breathe = 1 + sin(beat * 2.1) * 0.045
                             let ripple = (beat.truncatingRemainder(dividingBy: 1.5)) / 1.5
+                            let side = min(geo.size.width * 0.32, geo.size.height * 0.36) * stampScale
                             ZStack {
                                 if soundURL != nil {
                                     Circle()
                                         .stroke(Color(red: 0.788, green: 0.659, blue: 0.298).opacity(1 - ripple), lineWidth: 2)
-                                        .frame(width: geo.size.width * 0.46 * stampScale, height: geo.size.width * 0.46 * stampScale)
+                                        .frame(width: side, height: side)
                                         .scaleEffect(1.05 + ripple * 0.38)
                                 }
                                 LahzaStampFace(date: timeline.date, rings: rings)
-                                    .frame(width: geo.size.width * 0.46 * stampScale, height: geo.size.width * 0.46 * stampScale)
+                                    .frame(width: side, height: side)
                                     .scaleEffect(breathe)
                             }
                             .position(x: center.x * geo.size.width, y: center.y * geo.size.height)
@@ -1466,13 +1471,20 @@ private struct LahzaKeepFlow: View {
                                     }
                                     .onEnded { _ in dragOrigin = center }
                             )
+                            .simultaneousGesture(
+                                MagnificationGesture()
+                                    .onChanged { value in
+                                        stampScale = min(2.5, max(0.5, pinchBase * value))
+                                    }
+                                    .onEnded { _ in pinchBase = stampScale }
+                            )
                         }
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .padding(.horizontal, 20)
 
-            Text(soundName ?? "اسحب الختم. الحلقة تتنفس، والوقت يمشي.")
+            Text(soundName ?? "اسحب الختم، أو قرّبه وبعّده بإصبعين.")
                 .font(ZohorFont.body(13))
                 .foregroundStyle(.white.opacity(0.72))
                 .lineLimit(1)
@@ -1488,8 +1500,8 @@ private struct LahzaKeepFlow: View {
                         }
                     }
                     tool(rings == 2 ? "حلقتان" : "دائرة") { rings = rings == 1 ? 2 : 1 }
-                    tool("أصغر") { stampScale = max(0.72, stampScale - 0.12) }
-                    tool("أكبر") { stampScale = min(1.6, stampScale + 0.12) }
+                    tool("أصغر") { setStampScale(stampScale - 0.12) }
+                    tool("أكبر") { setStampScale(stampScale + 0.12) }
                 }
                 .padding(.horizontal, 20)
             }
@@ -1515,6 +1527,12 @@ private struct LahzaKeepFlow: View {
             .padding(.horizontal, 24)
             .padding(.bottom, 12)
         }
+    }
+
+    private func setStampScale(_ next: CGFloat) {
+        let clamped = min(2.5, max(0.5, next))
+        stampScale = clamped
+        pinchBase = clamped
     }
 
     private func tool(_ title: String, action: @escaping () -> Void) -> some View {
@@ -1635,9 +1653,9 @@ private struct LahzaStampFace: View {
                     .font(.custom("Tajawal-Medium", size: 13))
                     .foregroundStyle(gold)
             }
-            .minimumScaleFactor(0.6)
             .lineLimit(1)
-            .padding(.horizontal, 10)
+            .minimumScaleFactor(0.35)
+            .padding(.horizontal, 8)
         }
     }
 }
