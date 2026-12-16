@@ -854,14 +854,14 @@ struct LiveScreen: View {
 
     private var hostBackdropChip: some View {
         PhotosPicker(selection: $backdropItem, matching: .images) {
-            Text("خلفية")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(hasRoomBackdrop ? Color.black : .white)
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: true)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .background(hasRoomBackdrop ? ZohorTheme.gold : Color.black.opacity(0.46), in: Capsule())
+            Image(systemName: "photo")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(hasRoomBackdrop ? ZohorTheme.gold : .white)
+                .frame(width: 42, height: 40)
+                .background {
+                    Capsule().fill(Color.white.opacity(0.08))
+                    Capsule().strokeBorder(hasRoomBackdrop ? ZohorTheme.gold : Color.white.opacity(0.18), lineWidth: 1)
+                }
         }
         .buttonStyle(.plain)
         .accessibilityLabel("خلفية من الاستوديو")
@@ -875,7 +875,7 @@ struct LiveScreen: View {
     }
 
     private var hostMicChip: some View {
-        LiveRoomChip(title: agora.micMuted ? "صوت" : "كتم", emphasis: agora.micMuted) {
+        LiveRoomChip(title: agora.micMuted ? "صوت" : "كتم", symbol: agora.micMuted ? "mic.slash.fill" : "mic.fill", emphasis: agora.micMuted) {
             agora.toggleMic()
         }
         .accessibilityLabel(agora.micMuted ? "تشغيل المايك" : "كتم المايك")
@@ -886,7 +886,7 @@ struct LiveScreen: View {
     }
 
     private var hostBeautyChip: some View {
-        LiveRoomChip(title: "تجميل", emphasis: model.showBeauty || agora.beauty != .off) {
+        LiveRoomChip(title: "تجميل", symbol: "sparkles", emphasis: model.showBeauty || agora.beauty != .off) {
             withAnimation(.spring(response: 0.42, dampingFraction: 0.88)) {
                 model.showGifts = false
                 model.showStore = false
@@ -910,10 +910,12 @@ struct LiveScreen: View {
                 .onSubmit {
                     Task { await sendLiveComment() }
                 }
-            Button("إرسال") {
+            Button {
                 Task { await sendLiveComment() }
+            } label: {
+                Image(systemName: "paperplane.fill")
+                    .font(.system(size: 16, weight: .semibold))
             }
-            .font(.caption.weight(.bold))
             .foregroundStyle(model.commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? ZohorTheme.inkMuted : ZohorTheme.gold)
             .disabled(model.commentDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
@@ -1001,7 +1003,7 @@ struct LiveScreen: View {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .trailing, spacing: 4) {
                     Text("مباشر")
-                        .font(.system(.title3, design: .default, weight: .bold))
+                        .font(ZohorFont.display(34))
                         .foregroundStyle(ZohorTheme.ink)
                     if !headerSubtitle.isEmpty {
                         Text(headerSubtitle)
@@ -1370,7 +1372,7 @@ struct LiveScreen: View {
                         if canMuteOwnMic {
                             hostMicChip
                         }
-                        LiveRoomChip(title: model.media == .audio ? "كاميرا" : "صوتي") {
+                        LiveRoomChip(title: model.media == .audio ? "كاميرا" : "صوتي", symbol: model.media == .audio ? "video.fill" : "waveform") {
                             Task {
                                 let next: LiveMediaMode = model.media == .audio ? .video : .audio
                                 if next == .audio {
@@ -1389,7 +1391,7 @@ struct LiveScreen: View {
                         if model.canComment {
                             liveCommentField
                         }
-                        LiveRoomChip(title: model.isBusy ? "جارٍ الإنهاء" : "إنهاء", emphasis: true) {
+                        LiveRoomChip(title: model.isBusy ? "جارٍ الإنهاء" : "إنهاء", symbol: "stop.fill", prominent: true) {
                             camera.stop()
                             agora.stop()
                             appState.isBroadcasting = false
@@ -1412,7 +1414,7 @@ struct LiveScreen: View {
                         }
                     }
                     Spacer(minLength: 0)
-                    LiveRoomChip(title: "غرفة صوت") {
+                    LiveRoomChip(title: "غرفة صوت", symbol: "waveform") {
                         Task {
                             guard let room = await model.startVoice(using: appState.apiClient) else { return }
                             if let client = appState.apiClient,
@@ -1424,7 +1426,7 @@ struct LiveScreen: View {
                             }
                         }
                     }
-                    LiveRoomChip(title: model.isBusy ? "جارٍ البدء" : "بدء البث", emphasis: true) {
+                    LiveRoomChip(title: model.isBusy ? "جارٍ البدء" : "بدء البث", symbol: "video.fill", prominent: true) {
                         Task {
                             guard let mine = await model.start(using: appState.apiClient) else { return }
                             appState.isBroadcasting = true
@@ -1885,22 +1887,39 @@ private struct LiveHeatFlame: View {
 
 private struct LiveRoomChip: View {
     let title: String
+    var symbol: String? = nil
     var emphasis: Bool = false
+    var prominent: Bool = false
     let action: () -> Void
+
+    private var iconOnly: Bool { symbol != nil && !prominent }
 
     var body: some View {
         Button(action: action) {
-            Text(title)
-                .font(.caption.weight(.bold))
-                .foregroundStyle(emphasis ? Color.black : .white)
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: true)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .background(emphasis ? ZohorTheme.gold : Color.black.opacity(0.46), in: Capsule())
+            HStack(spacing: 6) {
+                if let symbol {
+                    Image(systemName: symbol)
+                        .font(.system(size: prominent ? 16 : 17, weight: .semibold))
+                }
+                if prominent || symbol == nil {
+                    Text(title)
+                        .font(prominent ? ZohorFont.title(16) : ZohorFont.body(13))
+                        .lineLimit(1)
+                }
+            }
+            .foregroundStyle(prominent || emphasis ? ZohorTheme.gold : .white)
+            .padding(.horizontal, prominent ? 18 : (iconOnly ? 0 : 14))
+            .frame(minWidth: iconOnly ? 42 : nil, minHeight: prominent ? 46 : 40)
+            .background {
+                Capsule().fill(Color.white.opacity(0.08))
+                Capsule().strokeBorder(
+                    (prominent || emphasis) ? ZohorTheme.gold : Color.white.opacity(0.18),
+                    lineWidth: prominent ? 1.5 : 1
+                )
+            }
         }
         .buttonStyle(.plain)
-        .fixedSize(horizontal: true, vertical: true)
+        .accessibilityLabel(title)
     }
 }
 

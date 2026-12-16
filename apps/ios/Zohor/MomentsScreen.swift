@@ -575,7 +575,7 @@ private struct MomentsScopeHeader: View {
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
             Text("اللحظات")
-                .font(.system(size: 40, weight: .bold))
+                .font(ZohorFont.display(40))
                 .foregroundStyle(.white)
                 .minimumScaleFactor(0.75)
                 .fixedSize()

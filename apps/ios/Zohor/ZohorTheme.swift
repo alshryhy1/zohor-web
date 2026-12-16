@@ -36,6 +36,12 @@ enum ZohorTheme {
     static let tabBarHeight: CGFloat = 52
 }
 
+enum ZohorFont {
+    static func display(_ size: CGFloat) -> Font { .custom("Tajawal-ExtraBold", size: size) }
+    static func title(_ size: CGFloat) -> Font { .custom("Tajawal-Bold", size: size) }
+    static func body(_ size: CGFloat) -> Font { .custom("Tajawal-Medium", size: size) }
+}
+
 extension Color {
     init(light: Color, dark: Color) {
         self.init(

@@ -136,7 +136,7 @@ struct ProfileScreen: View {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .trailing, spacing: 6) {
                     Text("حسابي")
-                        .font(.system(size: 40, weight: .bold))
+                        .font(ZohorFont.display(40))
                         .foregroundStyle(.white)
                         .minimumScaleFactor(0.75)
                     Text("هويتك داخل لحظة")

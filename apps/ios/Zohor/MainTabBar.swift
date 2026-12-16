@@ -59,7 +59,7 @@ struct MainTabBar: View {
                     .frame(width: 24, height: 24)
             }
             Text(tab.title)
-                .font(.caption2.weight(isLive || selection == tab ? .semibold : .regular))
+                .font(ZohorFont.body(11))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
