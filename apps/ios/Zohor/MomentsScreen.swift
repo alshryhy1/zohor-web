@@ -2,6 +2,7 @@ import AVFoundation
 import Photos
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 enum MomentsFeedScope: String, CaseIterable, Identifiable {
     case general
@@ -1246,18 +1247,25 @@ enum MomentDateStamp {
         let color: UIColor
     }
 
-    static func apply(_ image: UIImage) -> UIImage {
+    struct Place {
+        var nx: CGFloat = 0.5
+        var ny: CGFloat = 0.22
+        var scale: CGFloat = 1
+        var rings: Int = 1
+    }
+
+    static func apply(_ image: UIImage, place: Place = Place()) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = image.scale
         let renderer = UIGraphicsImageRenderer(size: image.size, format: format)
         return renderer.image { context in
             image.draw(in: CGRect(origin: .zero, size: image.size))
-            drawCircle(on: image.size, context: context.cgContext)
+            drawCircle(on: image.size, context: context.cgContext, place: place)
         }
     }
 
     /// الشكل الافتراضي في لحظة: دائرة كاملة ذهبية، التاريخ أولًا بأميري.
-    private static func drawCircle(on size: CGSize, context: CGContext) {
+    private static func drawCircle(on size: CGSize, context: CGContext, place: Place = Place()) {
         let gold = UIColor(red: 0.788, green: 0.659, blue: 0.298, alpha: 1)
         let cream = UIColor(red: 0.961, green: 0.902, blue: 0.784, alpha: 1)
         let copy = copy(for: Date())
@@ -1267,7 +1275,7 @@ enum MomentDateStamp {
             Line(text: copy.hijri, fontName: "Amiri-Regular", scale: 0.63, color: cream),
             Line(text: copy.time, fontName: "Tajawal-Medium", scale: 0.56, color: gold),
         ]
-        let side = min(size.width * 0.46, size.height * 0.42)
+        let side = min(size.width * 0.46, size.height * 0.42) * max(0.7, min(place.scale, 1.8))
         let inner = side * 0.62
         var hero = side * 0.15
         var fonts = specs.map { face($0.fontName, hero * $0.scale) }
@@ -1282,19 +1290,26 @@ enum MomentDateStamp {
         let gap = hero * 0.08
         let textHeight = fonts.reduce(CGFloat(0)) { $0 + $1.lineHeight } + gap * CGFloat(max(0, fonts.count - 1))
         let origin = CGPoint(
-            x: (size.width - side) / 2,
-            y: max(size.height * 0.06, size.height * 0.16 - side / 2)
+            x: size.width * place.nx - side / 2,
+            y: size.height * place.ny - side / 2
         )
         let circle = CGRect(origin: origin, size: CGSize(width: side, height: side))
-        context.saveGState()
-        context.setShadow(offset: .zero, blur: side * 0.045, color: gold.withAlphaComponent(0.55).cgColor)
-        UIColor(red: 12 / 255, green: 10 / 255, blue: 8 / 255, alpha: 0.72).setFill()
-        UIBezierPath(ovalIn: circle).fill()
-        context.restoreGState()
-        gold.setStroke()
-        let ring = UIBezierPath(ovalIn: circle.insetBy(dx: side * 0.012, dy: side * 0.012))
-        ring.lineWidth = max(2.5, side * 0.018)
-        ring.stroke()
+        if place.rings > 0 {
+            context.saveGState()
+            context.setShadow(offset: .zero, blur: side * 0.045, color: gold.withAlphaComponent(0.55).cgColor)
+            UIColor(red: 12 / 255, green: 10 / 255, blue: 8 / 255, alpha: 0.72).setFill()
+            UIBezierPath(ovalIn: circle).fill()
+            context.restoreGState()
+            gold.setStroke()
+            let ring = UIBezierPath(ovalIn: circle.insetBy(dx: side * 0.012, dy: side * 0.012))
+            ring.lineWidth = max(2.5, side * 0.018)
+            ring.stroke()
+            if place.rings > 1 {
+                let innerRing = UIBezierPath(ovalIn: circle.insetBy(dx: side * 0.07, dy: side * 0.07))
+                innerRing.lineWidth = max(1.5, side * 0.01)
+                innerRing.stroke()
+            }
+        }
 
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
@@ -1317,6 +1332,10 @@ enum MomentDateStamp {
 
     private static func measure(_ text: String, font: UIFont) -> CGSize {
         (text as NSString).size(withAttributes: [.font: font])
+    }
+
+    static func lines(_ date: Date) -> (day: String, gregorian: String, hijri: String, time: String) {
+        copy(for: date)
     }
 
     private static func copy(for date: Date) -> (day: String, gregorian: String, hijri: String, time: String) {
@@ -1345,6 +1364,14 @@ private struct LahzaKeepFlow: View {
     @State private var preview: UIImage?
     @State private var notice: String?
     @State private var saving = false
+    @State private var center = CGPoint(x: 0.5, y: 0.28)
+    @State private var stampScale: CGFloat = 1
+    @State private var rings = 1
+    @State private var dragOrigin = CGPoint(x: 0.5, y: 0.28)
+    @State private var soundURL: URL?
+    @State private var soundName: String?
+    @State private var pickingSound = false
+    @State private var player: AVAudioPlayer?
 
     var body: some View {
         Group {
@@ -1365,33 +1392,45 @@ private struct LahzaKeepFlow: View {
                         onClose: onClose,
                         onImage: { image in
                             notice = nil
-                            preview = MomentDateStamp.apply(image)
+                            center = CGPoint(x: 0.5, y: 0.28)
+                            preview = image
                         },
                         onVideo: { _, _, _ in
-                            notice = "اختر صورة. اللحظة المختومة تُحفظ صورة في الاستوديو."
+                            notice = "اختر صورة. الصوت يُضاف بعدها من ملف."
                         }
                     )
                 }
             }
         }
+        .fileImporter(isPresented: $pickingSound, allowedContentTypes: [.audio, .mp3, .mpeg4Audio]) { result in
+            guard case .success(let url) = result else { return }
+            attachSound(url)
+        }
+        .onDisappear { player?.stop() }
     }
 
     private func keepPreview(_ image: UIImage) -> some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 12) {
             HStack {
-                Button("رجوع") { preview = nil }
-                    .font(ZohorFont.body(15))
-                    .foregroundStyle(.white.opacity(0.78))
-                    .disabled(saving)
+                Button("رجوع") {
+                    player?.stop()
+                    preview = nil
+                }
+                .font(ZohorFont.body(15))
+                .foregroundStyle(.white.opacity(0.78))
+                .disabled(saving)
                 Spacer()
                 Text("لحظة")
                     .font(ZohorFont.title(20))
                     .foregroundStyle(.white)
                 Spacer()
-                Button("إغلاق", action: onClose)
-                    .font(ZohorFont.body(15))
-                    .foregroundStyle(.white.opacity(0.78))
-                    .disabled(saving)
+                Button("إغلاق", action: {
+                    player?.stop()
+                    onClose()
+                })
+                .font(ZohorFont.body(15))
+                .foregroundStyle(.white.opacity(0.78))
+                .disabled(saving)
             }
             .padding(.horizontal, 24)
             .padding(.top, 14)
@@ -1399,12 +1438,65 @@ private struct LahzaKeepFlow: View {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFit()
+                .overlay {
+                    GeometryReader { geo in
+                        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+                            let beat = timeline.date.timeIntervalSinceReferenceDate
+                            let breathe = 1 + sin(beat * 2.1) * 0.045
+                            let ripple = (beat.truncatingRemainder(dividingBy: 1.5)) / 1.5
+                            ZStack {
+                                if soundURL != nil {
+                                    Circle()
+                                        .stroke(Color(red: 0.788, green: 0.659, blue: 0.298).opacity(1 - ripple), lineWidth: 2)
+                                        .frame(width: geo.size.width * 0.46 * stampScale, height: geo.size.width * 0.46 * stampScale)
+                                        .scaleEffect(1.05 + ripple * 0.38)
+                                }
+                                LahzaStampFace(date: timeline.date, rings: rings)
+                                    .frame(width: geo.size.width * 0.46 * stampScale, height: geo.size.width * 0.46 * stampScale)
+                                    .scaleEffect(breathe)
+                            }
+                            .position(x: center.x * geo.size.width, y: center.y * geo.size.height)
+                            .gesture(
+                                DragGesture()
+                                    .onChanged { value in
+                                        center = CGPoint(
+                                            x: min(0.86, max(0.14, dragOrigin.x + value.translation.width / geo.size.width)),
+                                            y: min(0.86, max(0.14, dragOrigin.y + value.translation.height / geo.size.height))
+                                        )
+                                    }
+                                    .onEnded { _ in dragOrigin = center }
+                            )
+                        }
+                    }
+                }
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .padding(.horizontal, 20)
 
+            Text(soundName ?? "اسحب الختم. الحلقة تتنفس، والوقت يمشي.")
+                .font(ZohorFont.body(13))
+                .foregroundStyle(.white.opacity(0.72))
+                .lineLimit(1)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    tool(soundURL == nil ? "صوت" : "صوت ✓") { pickingSound = true }
+                    if soundURL != nil {
+                        tool("إزالة") {
+                            player?.stop()
+                            soundURL = nil
+                            soundName = nil
+                        }
+                    }
+                    tool(rings == 2 ? "حلقتان" : "دائرة") { rings = rings == 1 ? 2 : 1 }
+                    tool("أصغر") { stampScale = max(0.72, stampScale - 0.12) }
+                    tool("أكبر") { stampScale = min(1.6, stampScale + 0.12) }
+                }
+                .padding(.horizontal, 20)
+            }
+
             if let notice {
                 Text(notice)
-                    .font(ZohorFont.body(15))
+                    .font(ZohorFont.body(14))
                     .foregroundStyle(.white.opacity(0.82))
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 28)
@@ -1425,9 +1517,47 @@ private struct LahzaKeepFlow: View {
         }
     }
 
+    private func tool(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(ZohorFont.body(14))
+                .foregroundStyle(ZohorTheme.gold)
+                .padding(.horizontal, 12)
+                .frame(height: 34)
+                .background {
+                    Capsule().strokeBorder(ZohorTheme.gold.opacity(0.7), lineWidth: 1)
+                }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func attachSound(_ url: URL) {
+        let allowed = url.startAccessingSecurityScopedResource()
+        defer { if allowed { url.stopAccessingSecurityScopedResource() } }
+        let dest = FileManager.default.temporaryDirectory.appendingPathComponent("lahza-sound-\(UUID().uuidString).\(url.pathExtension)")
+        do {
+            try? FileManager.default.removeItem(at: dest)
+            try FileManager.default.copyItem(at: url, to: dest)
+            soundURL = dest
+            soundName = url.deletingPathExtension().lastPathComponent
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+            try? AVAudioSession.sharedInstance().setActive(true)
+            player?.stop()
+            player = try AVAudioPlayer(contentsOf: dest)
+            player?.numberOfLoops = -1
+            player?.play()
+            notice = nil
+        } catch {
+            notice = "تعذر تشغيل ملف الصوت."
+        }
+    }
+
     private func save(_ image: UIImage) {
         saving = true
         notice = nil
+        let place = MomentDateStamp.Place(nx: center.x, ny: center.y, scale: stampScale, rings: rings)
+        let stamped = MomentDateStamp.apply(image, place: place)
+        let audio = soundURL
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
             let allowed = status == .authorized || status == .limited
             guard allowed else {
@@ -1437,17 +1567,199 @@ private struct LahzaKeepFlow: View {
                 }
                 return
             }
-            PHPhotoLibrary.shared().performChanges {
-                PHAssetChangeRequest.creationRequestForAsset(from: image)
-            } completionHandler: { saved, _ in
-                Task { @MainActor in
-                    saving = false
-                    notice = saved
-                        ? "انحفظت في الاستوديو. ارسلها حالة واتساب، أو انشرها من الاستوديو هنا."
-                        : "تعذر الحفظ في الاستوديو."
+            if let audio {
+                Task {
+                    do {
+                        let video = try await LahzaSoundMovie.write(image: stamped, audio: audio)
+                        PHPhotoLibrary.shared().performChanges {
+                            PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: video)
+                        } completionHandler: { saved, _ in
+                            Task { @MainActor in
+                                saving = false
+                                notice = saved
+                                    ? "انحفظت في الاستوديو مع الصوت. ارسلها حالة واتساب."
+                                    : "تعذر حفظ الفيديو في الاستوديو."
+                            }
+                        }
+                    } catch {
+                        Task { @MainActor in
+                            saving = false
+                            notice = "تعذر ضم الصوت. الصورة ما انحفظت."
+                        }
+                    }
+                }
+            } else {
+                PHPhotoLibrary.shared().performChanges {
+                    PHAssetChangeRequest.creationRequestForAsset(from: stamped)
+                } completionHandler: { saved, _ in
+                    Task { @MainActor in
+                        saving = false
+                        notice = saved
+                            ? "انحفظت في الاستوديو. ارسلها حالة واتساب، أو انشرها من الاستوديو هنا."
+                            : "تعذر الحفظ في الاستوديو."
+                    }
                 }
             }
         }
+    }
+}
+
+private struct LahzaStampFace: View {
+    let date: Date
+    var rings: Int
+
+    private var gold: Color { Color(red: 0.788, green: 0.659, blue: 0.298) }
+    private var cream: Color { Color(red: 0.961, green: 0.902, blue: 0.784) }
+
+    var body: some View {
+        let copy = MomentDateStamp.lines(date)
+        ZStack {
+            if rings > 0 {
+                Circle().fill(Color(red: 12 / 255, green: 10 / 255, blue: 8 / 255).opacity(0.72))
+                Circle().strokeBorder(gold, lineWidth: rings > 1 ? 3 : 3.5)
+                if rings > 1 {
+                    Circle().strokeBorder(gold.opacity(0.85), lineWidth: 1.5).padding(10)
+                }
+            }
+            VStack(spacing: 2) {
+                Text(copy.gregorian)
+                    .font(.custom("Amiri-Regular", size: 22))
+                    .foregroundStyle(gold)
+                Text(copy.day)
+                    .font(.custom("Tajawal-Medium", size: 16))
+                    .foregroundStyle(cream)
+                Text(copy.hijri)
+                    .font(.custom("Amiri-Regular", size: 14))
+                    .foregroundStyle(cream)
+                Text(copy.time)
+                    .font(.custom("Tajawal-Medium", size: 13))
+                    .foregroundStyle(gold)
+            }
+            .minimumScaleFactor(0.6)
+            .lineLimit(1)
+            .padding(.horizontal, 10)
+        }
+    }
+}
+
+private enum LahzaSoundMovie {
+    static func write(image: UIImage, audio: URL) async throws -> URL {
+        let asset = AVURLAsset(url: audio)
+        let duration = try await asset.load(.duration)
+        let seconds = max(1, min(CMTimeGetSeconds(duration), 20))
+        guard let track = try await asset.loadTracks(withMediaType: .audio).first else {
+            throw NSError(domain: "LahzaSound", code: 1)
+        }
+        let output = FileManager.default.temporaryDirectory.appendingPathComponent("lahza-\(UUID().uuidString).mp4")
+        try? FileManager.default.removeItem(at: output)
+        let writer = try AVAssetWriter(outputURL: output, fileType: .mp4)
+        var width = 1080
+        var height = Int((CGFloat(width) * image.size.height / max(image.size.width, 1)).rounded())
+        if height % 2 != 0 { height += 1 }
+        if height > 1920 {
+            height = 1920
+            width = Int((CGFloat(height) * image.size.width / max(image.size.height, 1)).rounded())
+            if width % 2 != 0 { width += 1 }
+        }
+        let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: width,
+            AVVideoHeightKey: height,
+        ])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: videoInput, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32ARGB,
+            kCVPixelBufferWidthKey as String: width,
+            kCVPixelBufferHeightKey as String: height,
+        ])
+        let reader = try AVAssetReader(asset: asset)
+        let readerOutput = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false,
+        ])
+        reader.add(readerOutput)
+        let audioInput = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: 44_100,
+            AVNumberOfChannelsKey: 2,
+            AVEncoderBitRateKey: 128_000,
+        ])
+        audioInput.expectsMediaDataInRealTime = false
+        videoInput.expectsMediaDataInRealTime = false
+        guard writer.canAdd(videoInput), writer.canAdd(audioInput) else {
+            throw NSError(domain: "LahzaSound", code: 2)
+        }
+        writer.add(videoInput)
+        writer.add(audioInput)
+        guard let buffer = pixelBuffer(from: image, width: width, height: height) else {
+            throw NSError(domain: "LahzaSound", code: 3)
+        }
+        writer.startWriting()
+        writer.startSession(atSourceTime: .zero)
+        guard reader.startReading() else { throw reader.error ?? NSError(domain: "LahzaSound", code: 4) }
+        let end = CMTime(seconds: seconds, preferredTimescale: 600)
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                var time = CMTime.zero
+                let step = CMTime(seconds: 0.5, preferredTimescale: 600)
+                while time < end {
+                    if !waitUntilReady(videoInput) { break }
+                    if !adaptor.append(buffer, withPresentationTime: time) { break }
+                    time = time + step
+                }
+                videoInput.markAsFinished()
+                while let sample = readerOutput.copyNextSampleBuffer() {
+                    let when = CMSampleBufferGetPresentationTimeStamp(sample)
+                    if when > end { break }
+                    if !waitUntilReady(audioInput) { break }
+                    if !audioInput.append(sample) { break }
+                }
+                audioInput.markAsFinished()
+                writer.finishWriting {
+                    if writer.status == .completed {
+                        continuation.resume()
+                    } else {
+                        continuation.resume(throwing: writer.error ?? NSError(domain: "LahzaSound", code: 5))
+                    }
+                }
+            }
+        }
+        return output
+    }
+
+    private static func waitUntilReady(_ input: AVAssetWriterInput) -> Bool {
+        var spins = 0
+        while !input.isReadyForMoreMediaData {
+            if spins > 400 { return false }
+            spins += 1
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        return true
+    }
+
+    private static func pixelBuffer(from image: UIImage, width: Int, height: Int) -> CVPixelBuffer? {
+        var buffer: CVPixelBuffer?
+        let attrs = [
+            kCVPixelBufferCGImageCompatibilityKey: true,
+            kCVPixelBufferCGBitmapContextCompatibilityKey: true,
+        ] as CFDictionary
+        CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32ARGB, attrs, &buffer)
+        guard let buffer, let cgImage = image.cgImage else { return nil }
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        guard let context = CGContext(
+            data: CVPixelBufferGetBaseAddress(buffer),
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue
+        ) else { return nil }
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return buffer
     }
 }
 
