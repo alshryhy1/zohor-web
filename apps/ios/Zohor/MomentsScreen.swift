@@ -1079,7 +1079,7 @@ private struct MomentsCoverButton: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("لحظة")
-                .accessibilityHint("تحفظ في الاستوديو لحالة واتساب أو للنشر لاحقًا")
+                .accessibilityHint("تحفظ في الاستوديو")
             }
 
             Button(action: action) {
@@ -1577,7 +1577,7 @@ private struct LahzaKeepFlow: View {
                             Task { @MainActor in
                                 saving = false
                                 notice = saved
-                                    ? "انحفظت في الاستوديو مع الصوت. ارسلها حالة واتساب."
+                                    ? "انحفظت في الاستوديو مع الصوت."
                                     : "تعذر حفظ الفيديو في الاستوديو."
                             }
                         }
@@ -1595,7 +1595,7 @@ private struct LahzaKeepFlow: View {
                     Task { @MainActor in
                         saving = false
                         notice = saved
-                            ? "انحفظت في الاستوديو. ارسلها حالة واتساب، أو انشرها من الاستوديو هنا."
+                            ? "انحفظت في الاستوديو."
                             : "تعذر الحفظ في الاستوديو."
                     }
                 }
