@@ -37,6 +37,7 @@
 		A10000000000000000000041 /* Tajawal-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000041 /* Tajawal-Medium.ttf */; };
 		A10000000000000000000042 /* Tajawal-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000042 /* Tajawal-Bold.ttf */; };
 		A10000000000000000000043 /* Tajawal-ExtraBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000043 /* Tajawal-ExtraBold.ttf */; };
+		A10000000000000000000044 /* Amiri-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000044 /* Amiri-Regular.ttf */; };
 		A10000000000000000000027 /* LiveCoinIAP.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000029 /* LiveCoinIAP.swift */; };
 		A10000000000000000000028 /* AgoraRtcToken.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000030 /* AgoraRtcToken.swift */; };
 		A10000000000000000000029 /* PaymobCheckoutBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000031 /* PaymobCheckoutBrowser.swift */; };
@@ -75,6 +76,7 @@
 		A20000000000000000000041 /* Tajawal-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Tajawal-Medium.ttf"; sourceTree = "<group>"; };
 		A20000000000000000000042 /* Tajawal-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Tajawal-Bold.ttf"; sourceTree = "<group>"; };
 		A20000000000000000000043 /* Tajawal-ExtraBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Tajawal-ExtraBold.ttf"; sourceTree = "<group>"; };
+		A20000000000000000000044 /* Amiri-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Amiri-Regular.ttf"; sourceTree = "<group>"; };
 		A20000000000000000000029 /* LiveCoinIAP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveCoinIAP.swift; sourceTree = "<group>"; };
 		A20000000000000000000030 /* AgoraRtcToken.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgoraRtcToken.swift; sourceTree = "<group>"; };
 		A20000000000000000000031 /* PaymobCheckoutBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaymobCheckoutBrowser.swift; sourceTree = "<group>"; };
@@ -109,6 +111,7 @@
 				A20000000000000000000041 /* Tajawal-Medium.ttf */,
 				A20000000000000000000042 /* Tajawal-Bold.ttf */,
 				A20000000000000000000043 /* Tajawal-ExtraBold.ttf */,
+				A20000000000000000000044 /* Amiri-Regular.ttf */,
 			);
 			path = Fonts;
 			sourceTree = "<group>";
@@ -271,6 +274,7 @@
 				A10000000000000000000041 /* Tajawal-Medium.ttf in Resources */,
 				A10000000000000000000042 /* Tajawal-Bold.ttf in Resources */,
 				A10000000000000000000043 /* Tajawal-ExtraBold.ttf in Resources */,
+				A10000000000000000000044 /* Amiri-Regular.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

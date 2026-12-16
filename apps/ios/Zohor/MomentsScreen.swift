@@ -1241,84 +1241,78 @@ struct MomentStage: View {
 enum MomentDateStamp {
     private struct Line {
         let text: String
-        let font: UIFont
+        let fontName: String
+        let scale: CGFloat
         let color: UIColor
-        let gapAfter: CGFloat
     }
 
     static func apply(_ image: UIImage) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = image.scale
         let renderer = UIGraphicsImageRenderer(size: image.size, format: format)
-        return renderer.image { _ in
+        return renderer.image { context in
             image.draw(in: CGRect(origin: .zero, size: image.size))
-            drawPlate(on: image.size)
+            drawCircle(on: image.size, context: context.cgContext)
         }
     }
 
-    private static func drawPlate(on size: CGSize) {
-        let width = size.width
-        let unit = width * 0.046
-        let cream = UIColor(red: 0.961, green: 0.902, blue: 0.784, alpha: 1)
-        let creamSoft = cream.withAlphaComponent(0.78)
+    /// الشكل الافتراضي في لحظة: دائرة كاملة ذهبية، التاريخ أولًا بأميري.
+    private static func drawCircle(on size: CGSize, context: CGContext) {
         let gold = UIColor(red: 0.788, green: 0.659, blue: 0.298, alpha: 1)
+        let cream = UIColor(red: 0.961, green: 0.902, blue: 0.784, alpha: 1)
         let copy = copy(for: Date())
-        let lines = [
-            Line(text: copy.day, font: face("Tajawal-Medium", unit * 0.62), color: creamSoft, gapAfter: unit * 0.12),
-            Line(text: copy.gregorian, font: face("Tajawal-ExtraBold", unit), color: cream, gapAfter: unit * 0.28),
-            Line(text: copy.hijri, font: face("Tajawal-Bold", unit * 0.72), color: cream, gapAfter: unit * 0.16),
-            Line(text: copy.time, font: face("Tajawal-Medium", unit * 0.5), color: creamSoft, gapAfter: 0),
+        let specs = [
+            Line(text: copy.gregorian, fontName: "Amiri-Regular", scale: 1, color: gold),
+            Line(text: copy.day, fontName: "Tajawal-Medium", scale: 0.74, color: cream),
+            Line(text: copy.hijri, fontName: "Amiri-Regular", scale: 0.63, color: cream),
+            Line(text: copy.time, fontName: "Tajawal-Medium", scale: 0.56, color: gold),
         ]
-        let textWidth = lines.map { measure($0.text, font: $0.font).width }.max() ?? unit * 4
-        let textHeight = lines.reduce(CGFloat(0)) { $0 + $1.font.lineHeight + $1.gapAfter }
-        let padX = unit * 0.95
-        let padY = unit * 0.72
-        let card = CGRect(
-            x: (width - textWidth) / 2 - padX,
-            y: size.height * 0.065,
-            width: textWidth + padX * 2,
-            height: textHeight + padY * 2
+        let side = min(size.width * 0.46, size.height * 0.42)
+        let inner = side * 0.62
+        var hero = side * 0.15
+        var fonts = specs.map { face($0.fontName, hero * $0.scale) }
+        for _ in 0..<8 {
+            let widest = zip(specs, fonts).map { measure($0.0.text, font: $0.1).width }.max() ?? 0
+            let height = fonts.reduce(CGFloat(0)) { $0 + $1.lineHeight } + hero * 0.18
+            let fit = min(inner / max(widest, 1), inner / max(height, 1))
+            if fit >= 0.98 { break }
+            hero *= min(fit, 0.92)
+            fonts = specs.map { face($0.fontName, hero * $0.scale) }
+        }
+        let gap = hero * 0.08
+        let textHeight = fonts.reduce(CGFloat(0)) { $0 + $1.lineHeight } + gap * CGFloat(max(0, fonts.count - 1))
+        let origin = CGPoint(
+            x: (size.width - side) / 2,
+            y: max(size.height * 0.06, size.height * 0.16 - side / 2)
         )
-        let radius = min(card.width, card.height) * 0.14
-        let plate = UIBezierPath(roundedRect: card, cornerRadius: radius)
-        UIColor(red: 12 / 255, green: 10 / 255, blue: 8 / 255, alpha: 0.78).setFill()
-        plate.fill()
+        let circle = CGRect(origin: origin, size: CGSize(width: side, height: side))
+        context.saveGState()
+        context.setShadow(offset: .zero, blur: side * 0.045, color: gold.withAlphaComponent(0.55).cgColor)
+        UIColor(red: 12 / 255, green: 10 / 255, blue: 8 / 255, alpha: 0.72).setFill()
+        UIBezierPath(ovalIn: circle).fill()
+        context.restoreGState()
         gold.setStroke()
-        plate.lineWidth = max(2, width * 0.0024)
-        plate.stroke()
-
-        let inner = card.insetBy(dx: max(5, width * 0.006), dy: max(5, width * 0.006))
-        let innerPath = UIBezierPath(roundedRect: inner, cornerRadius: max(8, radius - 6))
-        gold.withAlphaComponent(0.45).setStroke()
-        innerPath.lineWidth = max(1, width * 0.0011)
-        innerPath.stroke()
+        let ring = UIBezierPath(ovalIn: circle.insetBy(dx: side * 0.012, dy: side * 0.012))
+        ring.lineWidth = max(2.5, side * 0.018)
+        ring.stroke()
 
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
-        var y = card.minY + padY
-        for line in lines {
-            let rect = CGRect(x: card.minX + padX, y: y, width: textWidth, height: line.font.lineHeight + 2)
-            (line.text as NSString).draw(in: rect, withAttributes: [
-                .font: line.font,
-                .foregroundColor: line.color,
+        var y = circle.midY - textHeight / 2
+        for (index, pair) in zip(specs, fonts).enumerated() {
+            let rect = CGRect(x: circle.minX + side * 0.1, y: y, width: side * 0.8, height: pair.1.lineHeight + 1)
+            (pair.0.text as NSString).draw(in: rect, withAttributes: [
+                .font: pair.1,
+                .foregroundColor: pair.0.color,
                 .paragraphStyle: paragraph,
             ])
-            y += line.font.lineHeight
-            if line.gapAfter > unit * 0.2 {
-                let ruleWidth = textWidth * 0.34
-                let rule = UIBezierPath()
-                rule.move(to: CGPoint(x: card.midX - ruleWidth / 2, y: y + line.gapAfter * 0.35))
-                rule.addLine(to: CGPoint(x: card.midX + ruleWidth / 2, y: y + line.gapAfter * 0.35))
-                gold.setStroke()
-                rule.lineWidth = max(1, width * 0.0012)
-                rule.stroke()
-            }
-            y += line.gapAfter
+            y += pair.1.lineHeight
+            if index < specs.count - 1 { y += gap }
         }
     }
 
     private static func face(_ name: String, _ size: CGFloat) -> UIFont {
-        UIFont(name: name, size: size) ?? .systemFont(ofSize: size, weight: .semibold)
+        UIFont(name: name, size: max(10, size)) ?? .systemFont(ofSize: max(10, size), weight: .medium)
     }
 
     private static func measure(_ text: String, font: UIFont) -> CGSize {
