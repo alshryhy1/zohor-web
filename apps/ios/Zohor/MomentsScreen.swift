@@ -2337,17 +2337,15 @@ final class MomentsStudioLibrary: ObservableObject {
             return
         }
         let options = PHImageRequestOptions()
+        options.version = .current
         options.deliveryMode = .highQualityFormat
+        options.resizeMode = .none
         options.isNetworkAccessAllowed = true
         options.isSynchronous = false
-        PHImageManager.default().requestImage(
-            for: asset,
-            targetSize: PHImageManagerMaximumSize,
-            contentMode: .aspectFill,
-            options: options
-        ) { image, info in
+        PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { data, _, _, info in
             if let info, (info[PHImageResultIsDegradedKey] as? Bool) == true { return }
-            guard let image else { return }
+            if let info, (info[PHImageCancelledKey] as? Bool) == true { return }
+            guard let data, let image = UIImage(data: data) else { return }
             Task { @MainActor in
                 onImage(image)
             }
@@ -2412,6 +2410,7 @@ private struct MomentsStudioThumb: View {
 
 struct MomentsPhoto: View {
     let url: URL
+    var fills: Bool = true
 
     var body: some View {
         Color.clear
@@ -2421,7 +2420,7 @@ struct MomentsPhoto: View {
                     case .success(let image):
                         image
                             .resizable()
-                            .scaledToFill()
+                            .aspectRatio(contentMode: fills ? .fill : .fit)
                             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                     case .failure:
                         Color.white.opacity(0.08)

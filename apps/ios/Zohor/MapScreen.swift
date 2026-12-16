@@ -688,7 +688,7 @@ private struct MapPostViewer: View {
                 if post.isVideo {
                     MomentsVideoPlayer(url: post.mediaUrl, isActive: true)
                 } else {
-                    MomentsPhoto(url: post.mediaUrl)
+                    MomentsPhoto(url: post.mediaUrl, fills: false)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
