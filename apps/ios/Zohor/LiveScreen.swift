@@ -2259,26 +2259,8 @@ private struct LiveHostStage: View {
                     .foregroundStyle(.white.opacity(0.74))
                     .multilineTextAlignment(.center)
             }
-            HStack(spacing: 22) {
-                idleMark(symbol: "map", title: "الخريطة")
-                idleMark(symbol: "waveform", title: "صوت")
-                idleMark(symbol: "flag.fill", title: "تحدي")
-            }
         }
         .padding(.horizontal, 28)
-    }
-
-    private func idleMark(symbol: String, title: String) -> some View {
-        VStack(spacing: 8) {
-            Image(systemName: symbol)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(ZohorTheme.gold)
-                .frame(width: 44, height: 44)
-                .background(Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
-            Text(title)
-                .font(ZohorFont.body(13))
-                .foregroundStyle(.white.opacity(0.86))
-        }
     }
 
     private var hasBackdrop: Bool {
