@@ -172,7 +172,7 @@ struct ChatScreen: View {
                     .padding(.horizontal, 20)
             }
 
-            if let notice = model.notice, !notice.isEmpty {
+            if let notice = model.notice, !notice.isEmpty, !phaseShows(notice) {
                 ZohorInlineNotice(message: notice)
                     .padding(.horizontal, 20)
             }
@@ -204,6 +204,13 @@ struct ChatScreen: View {
             }
             await model.load(using: appState.apiClient)
         }
+    }
+
+    private func phaseShows(_ notice: String) -> Bool {
+        if case .error(let message) = model.phase {
+            return message == notice
+        }
+        return false
     }
 
     private var header: some View {
