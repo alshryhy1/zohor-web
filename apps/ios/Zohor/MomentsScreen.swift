@@ -1239,47 +1239,101 @@ struct MomentStage: View {
 }
 
 enum MomentDateStamp {
+    private struct Line {
+        let text: String
+        let font: UIFont
+        let color: UIColor
+        let gapAfter: CGFloat
+    }
+
     static func apply(_ image: UIImage) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = image.scale
         let renderer = UIGraphicsImageRenderer(size: image.size, format: format)
-        let lines = lines(for: Date())
         return renderer.image { _ in
             image.draw(in: CGRect(origin: .zero, size: image.size))
-            let width = image.size.width
-            let hero = UIFont.systemFont(ofSize: max(28, width * 0.05), weight: .bold)
-            let body = UIFont.systemFont(ofSize: max(18, width * 0.034), weight: .semibold)
-            let paragraph = NSMutableParagraphStyle()
-            paragraph.alignment = .center
-            let cream = UIColor(red: 0.961, green: 0.902, blue: 0.784, alpha: 1)
-            let shadow = NSShadow()
-            shadow.shadowColor = UIColor.black.withAlphaComponent(0.55)
-            shadow.shadowOffset = CGSize(width: 0, height: 2)
-            shadow.shadowBlurRadius = 6
-            var y = image.size.height * 0.08
-            for (index, line) in lines.enumerated() {
-                let font = index == 0 ? hero : body
-                let rect = CGRect(x: width * 0.1, y: y, width: width * 0.8, height: font.lineHeight + 6)
-                (line as NSString).draw(in: rect, withAttributes: [
-                    .font: font,
-                    .foregroundColor: cream,
-                    .paragraphStyle: paragraph,
-                    .shadow: shadow,
-                ])
-                y += font.lineHeight + 4
-            }
+            drawPlate(on: image.size)
         }
     }
 
-    private static func lines(for date: Date) -> [String] {
-        let locale = Locale(identifier: "ar_SA")
+    private static func drawPlate(on size: CGSize) {
+        let width = size.width
+        let unit = width * 0.046
+        let cream = UIColor(red: 0.961, green: 0.902, blue: 0.784, alpha: 1)
+        let creamSoft = cream.withAlphaComponent(0.78)
+        let gold = UIColor(red: 0.788, green: 0.659, blue: 0.298, alpha: 1)
+        let copy = copy(for: Date())
+        let lines = [
+            Line(text: copy.day, font: face("Tajawal-Medium", unit * 0.62), color: creamSoft, gapAfter: unit * 0.12),
+            Line(text: copy.gregorian, font: face("Tajawal-ExtraBold", unit), color: cream, gapAfter: unit * 0.28),
+            Line(text: copy.hijri, font: face("Tajawal-Bold", unit * 0.72), color: cream, gapAfter: unit * 0.16),
+            Line(text: copy.time, font: face("Tajawal-Medium", unit * 0.5), color: creamSoft, gapAfter: 0),
+        ]
+        let textWidth = lines.map { measure($0.text, font: $0.font).width }.max() ?? unit * 4
+        let textHeight = lines.reduce(CGFloat(0)) { $0 + $1.font.lineHeight + $1.gapAfter }
+        let padX = unit * 0.95
+        let padY = unit * 0.72
+        let card = CGRect(
+            x: (width - textWidth) / 2 - padX,
+            y: size.height * 0.065,
+            width: textWidth + padX * 2,
+            height: textHeight + padY * 2
+        )
+        let radius = min(card.width, card.height) * 0.14
+        let plate = UIBezierPath(roundedRect: card, cornerRadius: radius)
+        UIColor(red: 12 / 255, green: 10 / 255, blue: 8 / 255, alpha: 0.78).setFill()
+        plate.fill()
+        gold.setStroke()
+        plate.lineWidth = max(2, width * 0.0024)
+        plate.stroke()
+
+        let inner = card.insetBy(dx: max(5, width * 0.006), dy: max(5, width * 0.006))
+        let innerPath = UIBezierPath(roundedRect: inner, cornerRadius: max(8, radius - 6))
+        gold.withAlphaComponent(0.45).setStroke()
+        innerPath.lineWidth = max(1, width * 0.0011)
+        innerPath.stroke()
+
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        var y = card.minY + padY
+        for line in lines {
+            let rect = CGRect(x: card.minX + padX, y: y, width: textWidth, height: line.font.lineHeight + 2)
+            (line.text as NSString).draw(in: rect, withAttributes: [
+                .font: line.font,
+                .foregroundColor: line.color,
+                .paragraphStyle: paragraph,
+            ])
+            y += line.font.lineHeight
+            if line.gapAfter > unit * 0.2 {
+                let ruleWidth = textWidth * 0.34
+                let rule = UIBezierPath()
+                rule.move(to: CGPoint(x: card.midX - ruleWidth / 2, y: y + line.gapAfter * 0.35))
+                rule.addLine(to: CGPoint(x: card.midX + ruleWidth / 2, y: y + line.gapAfter * 0.35))
+                gold.setStroke()
+                rule.lineWidth = max(1, width * 0.0012)
+                rule.stroke()
+            }
+            y += line.gapAfter
+        }
+    }
+
+    private static func face(_ name: String, _ size: CGFloat) -> UIFont {
+        UIFont(name: name, size: size) ?? .systemFont(ofSize: size, weight: .semibold)
+    }
+
+    private static func measure(_ text: String, font: UIFont) -> CGSize {
+        (text as NSString).size(withAttributes: [.font: font])
+    }
+
+    private static func copy(for date: Date) -> (day: String, gregorian: String, hijri: String, time: String) {
+        let locale = Locale(identifier: "ar_SA@numbers=latn")
         let day = DateFormatter()
         day.locale = locale
         day.dateFormat = "EEEE"
         let gregorian = DateFormatter()
         gregorian.locale = locale
         gregorian.calendar = Calendar(identifier: .gregorian)
-        gregorian.dateFormat = "d MMMM y"
+        gregorian.dateFormat = "d MMMM"
         let hijri = DateFormatter()
         hijri.locale = locale
         hijri.calendar = Calendar(identifier: .islamicUmmAlQura)
@@ -1287,7 +1341,7 @@ enum MomentDateStamp {
         let time = DateFormatter()
         time.locale = locale
         time.dateFormat = "h:mm a"
-        return [day.string(from: date), gregorian.string(from: date), hijri.string(from: date), time.string(from: date)]
+        return (day.string(from: date), gregorian.string(from: date), hijri.string(from: date), time.string(from: date))
     }
 }
 
