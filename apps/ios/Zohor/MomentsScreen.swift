@@ -591,68 +591,38 @@ struct MomentsScreen: View {
 
 private struct MomentsScopeHeader: View {
     @Binding var scope: MomentsFeedScope
-    @State private var open = false
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Text("اللحظات")
-                .font(ZohorFont.display(40))
-                .foregroundStyle(.white)
-                .minimumScaleFactor(0.75)
-                .fixedSize()
-                .accessibilityAddTraits(.isHeader)
-
-            if open {
-                HStack(spacing: 12) {
-                    ForEach(MomentsFeedScope.allCases) { item in
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                scope = item
-                                open = false
-                            }
-                        } label: {
-                            Text(item.title)
-                                .font(.caption.weight(scope == item ? .semibold : .medium))
-                                .foregroundStyle(.white.opacity(scope == item ? 1 : 0.48))
-                                .padding(.vertical, 6)
-                                .padding(.horizontal, 2)
-                                .contentShape(Rectangle())
+        VStack(spacing: 0) {
+            LahzaBar(title: "لحظاتك", detail: "اللحظات")
+            HStack(spacing: 6) {
+                ForEach(MomentsFeedScope.allCases) { item in
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            scope = item
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(item.title)
-                        .accessibilityAddTraits(scope == item ? [.isSelected] : [])
+                    } label: {
+                        Text(item.title)
+                            .font(ZohorFont.body(14))
+                            .foregroundStyle(scope == item ? Color(red: 0.07, green: 0.06, blue: 0.05) : .white.opacity(0.72))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 34)
+                            .background {
+                                Capsule().fill(scope == item ? ZohorTheme.gold : Color.white.opacity(0.06))
+                            }
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(item.title)
+                    .accessibilityAddTraits(scope == item ? [.isSelected] : [])
                 }
-                .frame(maxWidth: .infinity)
-                .transition(.opacity)
-            } else {
-                Spacer(minLength: 8)
             }
-
-            Button {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    open.toggle()
-                }
-            } label: {
-                ZStack {
-                    Circle()
-                        .strokeBorder(Color.white.opacity(open ? 0.95 : 0.72), lineWidth: 1.5)
-                        .background(Circle().fill(Color.white.opacity(open ? 0.16 : 0.08)))
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.white.opacity(open ? 0.95 : 0.8))
-                        .rotationEffect(.degrees(open ? 180 : 0))
-                }
-                .frame(width: 28, height: 28)
-            }
-            .buttonStyle(.plain)
+            .padding(.horizontal, 20)
+            .padding(.top, 10)
+            .padding(.bottom, 2)
+            .accessibilityElement(children: .contain)
             .accessibilityLabel("عرض اللحظات")
-            .accessibilityValue(scope.title)
-            .accessibilityHint("اختيار عام أو خاص أو مباشر")
         }
-        .padding(.horizontal, 24)
-        .padding(.top, 14)
-        .animation(.easeInOut(duration: 0.2), value: open)
+        .padding(.top, 4)
     }
 }
 
@@ -1059,19 +1029,39 @@ private struct MomentsCoverCopy: View {
     let scope: MomentsFeedScope
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 10) {
-            Spacer(minLength: 24)
-            Text(scope.emptyTitle)
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-            Text(scope.emptyDetail)
-                .font(.body)
-                .foregroundStyle(.white.opacity(0.72))
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .fixedSize(horizontal: false, vertical: true)
+        VStack(spacing: 0) {
+            Spacer(minLength: 12)
+            VStack(spacing: 14) {
+                ZStack {
+                    Circle()
+                        .stroke(ZohorTheme.gold.opacity(0.9), lineWidth: 1.4)
+                        .frame(width: 92, height: 92)
+                    Circle()
+                        .stroke(ZohorTheme.gold.opacity(0.28), lineWidth: 7)
+                        .frame(width: 76, height: 76)
+                }
+                Text(scope.emptyTitle)
+                    .font(ZohorFont.title(22))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                Text(scope.emptyDetail)
+                    .font(ZohorFont.body(15))
+                    .foregroundStyle(.white.opacity(0.62))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 28)
+            .padding(.vertical, 36)
+            .frame(maxWidth: .infinity)
+            .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+            }
+            .padding(.horizontal, 20)
+            Spacer(minLength: 12)
         }
-        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .combine)
     }
 }

@@ -113,12 +113,12 @@ struct AuthView: View {
     private var brand: some View {
         VStack(spacing: isCompactHeight ? 10 : 14) {
             Text("لحظاتك")
-                .font(.system(dynamicTypeSize.isAccessibilitySize ? .title : .largeTitle, design: .default, weight: .heavy))
+                .font(ZohorFont.display(dynamicTypeSize.isAccessibilitySize ? 34 : 44))
                 .foregroundStyle(.white)
                 .minimumScaleFactor(0.8)
 
-            Text(mode == .signUp ? "أنشئ حسابك وابدأ لحظاتك" : "لحظاتك وبثك، في مكان واحد")
-                .font(.subheadline.weight(.medium))
+            Text(mode == .signUp ? "أنشئ حسابك وابدأ لحظاتك" : "صورتك، خريطتك، وبثك")
+                .font(ZohorFont.body(16))
                 .foregroundStyle(.white.opacity(0.68))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)

@@ -1000,42 +1000,28 @@ struct LiveScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .trailing, spacing: 4) {
-                    Text("مباشر")
-                        .font(ZohorFont.display(40))
-                        .foregroundStyle(ZohorTheme.ink)
-                    if !headerSubtitle.isEmpty {
-                        Text(headerSubtitle)
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(ZohorTheme.inkMuted)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                Spacer(minLength: 8)
+            LahzaBar(title: "مباشر", detail: headerSubtitle) {
                 if (isLiveRoom || model.voiceRoom != nil), !roomIdentityName.isEmpty {
                     HStack(spacing: 8) {
                         if model.voiceRoom == nil {
                             LiveHeatFlame(heat: model.heat)
                         }
                         Text(roomIdentityName)
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(ZohorTheme.ink)
+                            .font(ZohorFont.body(14))
+                            .foregroundStyle(.white)
                             .lineLimit(1)
                         PersonPhoto(
                             url: roomIdentityAvatar,
                             name: roomIdentityName,
                             size: 32,
                             fill: ZohorTheme.goldSoft.opacity(0.35),
-                            ink: ZohorTheme.ink
+                            ink: .white
                         )
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel(roomIdentityName)
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
 
             if let message = model.message, !message.isEmpty {
                 Text(message)

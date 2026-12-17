@@ -346,9 +346,16 @@ struct MapScreen: View {
             .ignoresSafeArea(edges: .top)
 
             VStack(spacing: 0) {
-                ZohorScreenHeader(title: "الخريطة", subtitle: "منشورات تنتهي خلال ساعات")
-                    .padding(.horizontal, 20)
-                    .padding(.top, 12)
+                LahzaBar(title: "الخريطة", detail: "تنتهي خلال ساعات")
+                    .background(alignment: .top) {
+                        LinearGradient(
+                            colors: [Color.black.opacity(0.62), Color.black.opacity(0.0)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: 108)
+                        .ignoresSafeArea(edges: .top)
+                    }
 
                 if let message = model.message, !message.isEmpty {
                     Text(message)
@@ -405,9 +412,9 @@ struct MapScreen: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(model.isUploading)
-                    .foregroundStyle(ZohorTheme.canvas)
-                    .background(ZohorTheme.ink, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .padding(.horizontal, 20)
+                    .foregroundStyle(Color(red: 0.07, green: 0.06, blue: 0.05))
+                    .background(ZohorTheme.gold, in: Capsule())
+                    .padding(.horizontal, 72)
                     .padding(.bottom, 16)
                     .accessibilityLabel("رفع لقطة على الخريطة")
                 }

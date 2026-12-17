@@ -133,17 +133,7 @@ struct ProfileScreen: View {
     private var accountHome: some View {
         ScrollView(showsIndicators: false) {
         VStack(alignment: .trailing, spacing: 18) {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .trailing, spacing: 6) {
-                    Text("حسابي")
-                        .font(ZohorFont.display(40))
-                        .foregroundStyle(.white)
-                        .minimumScaleFactor(0.75)
-                    Text("هويتك داخل لحظاتك")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.white.opacity(0.62))
-                }
-                .frame(maxWidth: .infinity, alignment: .trailing)
+            LahzaBar(title: "حسابي", detail: "هويتك داخل لحظاتك") {
                 Button {
                     showSettings = true
                 } label: {
@@ -153,9 +143,6 @@ struct ProfileScreen: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("الإعدادات")
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 14)
-            .accessibilityElement(children: .contain)
 
             IdentityCard(
                 email: appState.session?.email,
@@ -178,7 +165,7 @@ struct ProfileScreen: View {
 
             VStack(alignment: .trailing, spacing: 10) {
                 Text("منشوراتك")
-                    .font(.footnote.weight(.semibold))
+                    .font(ZohorFont.body(14))
                     .foregroundStyle(.white.opacity(0.52))
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 PublishedMomentsGrid(moments: model.published) { moment in

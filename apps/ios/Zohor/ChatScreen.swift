@@ -155,6 +155,7 @@ struct ChatScreen: View {
     @EnvironmentObject private var appState: AppState
     @StateObject private var model = ChatInboxViewModel()
     @FocusState private var focus: ChatFocus?
+    @State private var composing = false
 
     private enum ChatFocus: Hashable {
         case username
@@ -168,8 +169,25 @@ struct ChatScreen: View {
                 .padding(.top, 12)
 
             if model.thread == nil {
-                startComposer
+                if composing {
+                    startComposer
+                        .padding(.horizontal, 20)
+                } else {
+                    Button {
+                        composing = true
+                        focus = .username
+                    } label: {
+                        Text("محادثة جديدة")
+                            .font(ZohorFont.body(15))
+                            .foregroundStyle(Color(red: 0.07, green: 0.06, blue: 0.05))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 44)
+                            .background(ZohorTheme.gold, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
                     .padding(.horizontal, 20)
+                    .accessibilityLabel("محادثة جديدة")
+                }
             }
 
             if let notice = model.notice, !notice.isEmpty, !phaseShows(notice) {
@@ -197,6 +215,9 @@ struct ChatScreen: View {
         .onChange(of: appState.pendingChat) { _, _ in
             Task { await consumePendingChat() }
         }
+        .onChange(of: model.thread?.conversationId) { _, id in
+            if id != nil { composing = false }
+        }
         .refreshable {
             await appState.refreshFollowing()
             if model.thread != nil {
@@ -214,11 +235,9 @@ struct ChatScreen: View {
     }
 
     private var header: some View {
-        ZohorScreenHeader(
+        LahzaBar(
             title: "التواصل",
-            subtitle: model.thread == nil
-                ? "ثلاث رسائل بلا متابعة. تُفتح إذا تابع كل منكما الآخر."
-                : ""
+            detail: model.thread == nil ? "رسائلك" : ""
         )
     }
 
@@ -269,16 +288,27 @@ struct ChatScreen: View {
             }
             .padding(.horizontal, 20)
         case .empty:
-            VStack(alignment: .trailing, spacing: 10) {
-                Text("صندوقك فارغ")
-                    .font(.headline.weight(.semibold))
-                    .foregroundStyle(ZohorTheme.ink)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                Text("ابدأ بالمعرّف المسجّل. ثلاث رسائل بلا متابعة، ومفتوحة إذا تابع كل منكما الآخر.")
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(ZohorTheme.inkMuted)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                Spacer(minLength: 0)
+            VStack(spacing: 12) {
+                Spacer(minLength: 12)
+                VStack(spacing: 10) {
+                    Text("صندوقك فارغ")
+                        .font(ZohorFont.title(22))
+                        .foregroundStyle(.white)
+                    Text("ثلاث رسائل بلا متابعة، وتُفتح إذا تابع كل منكما الآخر.")
+                        .font(ZohorFont.body(15))
+                        .foregroundStyle(.white.opacity(0.62))
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 28)
+                .padding(.vertical, 36)
+                .frame(maxWidth: .infinity)
+                .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+                }
+                Spacer(minLength: 12)
             }
             .padding(.horizontal, 20)
         case .populated(let conversations):
