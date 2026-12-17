@@ -134,6 +134,13 @@ struct ProfileScreen: View {
         ScrollView(showsIndicators: false) {
         VStack(alignment: .trailing, spacing: 18) {
             LahzaBar(title: profileBarTitle, detail: "") {
+                if appState.showAccount {
+                    Button("رجوع") { appState.showAccount = false }
+                        .font(ZohorFont.body(15))
+                        .foregroundStyle(.white)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("رجوع")
+                }
                 Button {
                     showSettings = true
                 } label: {
@@ -156,6 +163,12 @@ struct ProfileScreen: View {
                 followList = kind
             }
             .padding(.horizontal, 8)
+
+            VStack(spacing: 0) {
+                accountLink("الأصدقاء", symbol: "person.2") { followList = .followers }
+                accountLink("الإعدادات", symbol: "gearshape") { showSettings = true }
+            }
+            .padding(.horizontal, 20)
 
             VStack(alignment: .trailing, spacing: 10) {
                 PublishedMomentsGrid(moments: model.published) { moment in
@@ -184,6 +197,27 @@ struct ProfileScreen: View {
             Spacer(minLength: 24)
         }
         }
+    }
+
+    private func accountLink(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.4))
+                Spacer()
+                Text(title)
+                    .font(ZohorFont.body(16))
+                    .foregroundStyle(.white)
+                Image(systemName: symbol)
+                    .font(.system(size: 16, weight: .regular))
+                    .foregroundStyle(ZohorTheme.gold)
+                    .frame(width: 28)
+            }
+            .padding(.vertical, 14)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 
     private var profileBarTitle: String {

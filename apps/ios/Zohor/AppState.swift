@@ -16,7 +16,9 @@ enum AuthIssue: Equatable {
 @MainActor
 final class AppState: ObservableObject {
     @Published var session: UserSession?
-    @Published var selectedTab: AppTab = .moments
+    @Published var selectedTab: AppTab = .stories
+    @Published var showAccount = false
+    @Published var storyDoor: StoryDoor = .everyone
     @Published var isBroadcasting = false
     @Published var liveImmersed = false
     @Published var authError: String?
@@ -229,7 +231,8 @@ final class AppState: ObservableObject {
         followingIds = []
         pendingChat = nil
         profile = nil
-        selectedTab = .moments
+        selectedTab = .stories
+        showAccount = false
         isBroadcasting = false
         liveImmersed = false
         clearAuthError()
@@ -240,7 +243,7 @@ final class AppState: ObservableObject {
         let target = userId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canFollow(target) else { return }
         pendingChat = ChatTarget(userId: target, username: username.trimmingCharacters(in: .whitespacesAndNewlines))
-        selectedTab = .chat
+        selectedTab = .chats
     }
 
     func takePendingChat() -> ChatTarget? {
@@ -363,22 +366,29 @@ final class AppState: ObservableObject {
     }
 }
 
+enum StoryDoor: String {
+    case everyone
+    case friends
+}
+
 enum AppTab: String, CaseIterable, Identifiable {
-    case moments
+    case stories
+    case camera
+    case chats
     case map
     case live
-    case chat
-    case profile
 
     var id: String { rawValue }
 
+    static var rooms: [AppTab] { [.stories, .camera, .chats] }
+
     var title: String {
         switch self {
-        case .moments: return "اللحظات"
+        case .stories: return "القصص"
+        case .camera: return "الكاميرا"
+        case .chats: return "الدردشات"
         case .map: return "الخريطة"
-        case .chat: return "التواصل"
-        case .live: return "مباشر"
-        case .profile: return "حسابي"
+        case .live: return "البث"
         }
     }
 }

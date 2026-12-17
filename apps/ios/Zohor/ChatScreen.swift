@@ -216,7 +216,7 @@ struct ChatScreen: View {
     }
 
     private var header: some View {
-        LahzaBar(title: "التواصل") {
+        LahzaBar(title: "الدردشات") {
             if model.thread == nil, !composing {
                 Button {
                     composing = true
@@ -434,31 +434,38 @@ private struct ConversationList: View {
     let onOpen: (Conversation) -> Void
 
     var body: some View {
-        VStack(spacing: 2) {
+        VStack(spacing: 0) {
             ForEach(conversations) { conversation in
-                VStack(alignment: .trailing, spacing: 3) {
-                    IdentityName(
-                        displayName: conversation.peerDisplayName,
-                        username: conversation.peerUsername,
-                        fallback: conversation.displayTitle,
-                        fillsWidth: true
-                    )
-                    Button {
-                        onOpen(conversation)
-                    } label: {
-                        Text(conversation.lastMessage?.body ?? "بدون رسائل بعد")
-                            .font(.footnote)
-                            .foregroundStyle(ZohorTheme.inkMuted)
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
+                Button {
+                    onOpen(conversation)
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "bubble.left.and.bubble.right")
+                            .font(.system(size: 16, weight: .regular))
+                            .foregroundStyle(conversation.lastMessage == nil ? Color.white.opacity(0.28) : ZohorTheme.gold)
+                            .frame(width: 28)
+                        VStack(alignment: .trailing, spacing: 3) {
+                            Text(conversation.displayTitle)
+                                .font(ZohorFont.body(16))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                            Text(conversation.lastMessage?.body ?? "ابدأ المحادثة")
+                                .font(ZohorFont.body(12))
+                                .foregroundStyle(.white.opacity(0.45))
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                        }
+                        Text(String(conversation.displayTitle.prefix(1)))
+                            .font(ZohorFont.title(16))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(ZohorTheme.gold.opacity(0.35), in: Circle())
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(conversation.displayTitle)
+                    .padding(.vertical, 10)
                 }
-                .padding(.vertical, 12)
-                if conversation.id != conversations.last?.id {
-                    Divider().opacity(0.35)
-                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(conversation.displayTitle)
             }
         }
     }

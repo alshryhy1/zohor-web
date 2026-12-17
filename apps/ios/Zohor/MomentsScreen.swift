@@ -561,7 +561,7 @@ struct MomentsScreen: View {
             enabled: model.selectedMoment != nil && !model.isDeleting,
             onOpenAccount: {
                 if model.isOwner(appState.session?.userId) {
-                    appState.selectedTab = .profile
+                    appState.showAccount = true
                 } else if let moment = model.selectedMoment {
                     openedAccount = moment
                 }
@@ -1281,11 +1281,26 @@ enum MomentDateStamp {
         let color: UIColor
     }
 
+    enum Look: String, CaseIterable, Identifiable {
+        case circle
+        case twin
+        case band
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .circle: return "دائرة"
+            case .twin: return "حلقتان"
+            case .band: return "سطر"
+            }
+        }
+    }
+
     struct Place {
         var nx: CGFloat = 0.5
         var ny: CGFloat = 0.22
         var scale: CGFloat = 1
         var rings: Int = 1
+        var look: Look = .circle
     }
 
     static func apply(_ image: UIImage, place: Place = Place()) -> UIImage {
@@ -1328,7 +1343,16 @@ enum MomentDateStamp {
             y: size.height * place.ny - side / 2
         )
         let circle = CGRect(origin: origin, size: CGSize(width: side, height: side))
-        if place.rings > 0 {
+        let look: Look = place.look == .circle && place.rings > 1 ? .twin : place.look
+        if look == .band {
+            let band = CGRect(x: circle.minX, y: circle.midY - textHeight / 2 - 8, width: side, height: textHeight + 16)
+            gold.setStroke()
+            let line = UIBezierPath()
+            line.move(to: CGPoint(x: band.minX + side * 0.12, y: band.maxY))
+            line.addLine(to: CGPoint(x: band.maxX - side * 0.12, y: band.maxY))
+            line.lineWidth = max(1.5, side * 0.012)
+            line.stroke()
+        } else if place.rings > 0 || look != .band {
             context.saveGState()
             context.setShadow(offset: .zero, blur: side * 0.045, color: gold.withAlphaComponent(0.55).cgColor)
             UIColor(red: 12 / 255, green: 10 / 255, blue: 8 / 255, alpha: 0.72).setFill()
@@ -1338,7 +1362,7 @@ enum MomentDateStamp {
             let ring = UIBezierPath(ovalIn: circle.insetBy(dx: side * 0.012, dy: side * 0.012))
             ring.lineWidth = max(2.5, side * 0.018)
             ring.stroke()
-            if place.rings > 1 {
+            if look == .twin || place.rings > 1 {
                 let innerRing = UIBezierPath(ovalIn: circle.insetBy(dx: side * 0.07, dy: side * 0.07))
                 innerRing.lineWidth = max(1.5, side * 0.01)
                 innerRing.stroke()
@@ -1401,7 +1425,7 @@ private struct LahzaKeepFlow: View {
     @State private var center = CGPoint(x: 0.5, y: 0.28)
     @State private var stampScale: CGFloat = 1
     @State private var pinchBase: CGFloat = 1
-    @State private var rings = 1
+    @State private var look: MomentDateStamp.Look = .circle
     @State private var dragOrigin = CGPoint(x: 0.5, y: 0.28)
     @State private var soundURL: URL?
     @State private var soundName: String?
@@ -1490,7 +1514,7 @@ private struct LahzaKeepFlow: View {
                                         .frame(width: side, height: side)
                                         .scaleEffect(1.05 + ripple * 0.38)
                                 }
-                                LahzaStampFace(date: timeline.date, rings: rings)
+                                LahzaStampFace(date: timeline.date, look: look)
                                     .frame(width: side, height: side)
                                     .scaleEffect(breathe)
                             }
@@ -1518,26 +1542,36 @@ private struct LahzaKeepFlow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .padding(.horizontal, 20)
 
-            Text(soundName ?? "اسحب الختم، أو قرّبه وبعّده بإصبعين.")
-                .font(ZohorFont.body(13))
-                .foregroundStyle(.white.opacity(0.72))
-                .lineLimit(1)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    tool(soundURL == nil ? "صوت" : "صوت ✓") { pickingSound = true }
-                    if soundURL != nil {
-                        tool("إزالة") {
-                            player?.stop()
-                            soundURL = nil
-                            soundName = nil
+            HStack(spacing: 14) {
+                ForEach(MomentDateStamp.Look.allCases) { item in
+                    Button {
+                        look = item
+                    } label: {
+                        VStack(spacing: 6) {
+                            LahzaStampFace(date: .now, look: item)
+                                .frame(width: 54, height: 54)
+                            Text(item.title)
+                                .font(ZohorFont.body(11))
+                                .foregroundStyle(look == item ? ZohorTheme.gold : .white.opacity(0.45))
                         }
                     }
-                    tool(rings == 2 ? "حلقتان" : "دائرة") { rings = rings == 1 ? 2 : 1 }
-                    tool("أصغر") { setStampScale(stampScale - 0.12) }
-                    tool("أكبر") { setStampScale(stampScale + 0.12) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(item.title)
+                    .accessibilityAddTraits(look == item ? .isSelected : [])
                 }
-                .padding(.horizontal, 20)
+                Button { pickingSound = true } label: {
+                    VStack(spacing: 6) {
+                        Image(systemName: soundURL == nil ? "waveform" : "waveform.circle.fill")
+                            .font(.system(size: 22, weight: .semibold))
+                            .foregroundStyle(ZohorTheme.gold)
+                            .frame(width: 54, height: 54)
+                        Text(soundURL == nil ? "صوت" : "صوت")
+                            .font(ZohorFont.body(11))
+                            .foregroundStyle(ZohorTheme.gold)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("صوت")
             }
 
             if let notice {
@@ -1567,26 +1601,6 @@ private struct LahzaKeepFlow: View {
         }
     }
 
-    private func setStampScale(_ next: CGFloat) {
-        let clamped = min(2.5, max(0.5, next))
-        stampScale = clamped
-        pinchBase = clamped
-    }
-
-    private func tool(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(ZohorFont.body(14))
-                .foregroundStyle(ZohorTheme.gold)
-                .padding(.horizontal, 12)
-                .frame(height: 34)
-                .background {
-                    Capsule().strokeBorder(ZohorTheme.gold.opacity(0.7), lineWidth: 1)
-                }
-        }
-        .buttonStyle(.plain)
-    }
-
     private func attachSound(_ url: URL) {
         let allowed = url.startAccessingSecurityScopedResource()
         defer { if allowed { url.stopAccessingSecurityScopedResource() } }
@@ -1611,7 +1625,7 @@ private struct LahzaKeepFlow: View {
     private func save(_ image: UIImage) {
         saving = true
         notice = nil
-        let place = MomentDateStamp.Place(nx: center.x, ny: center.y, scale: stampScale, rings: rings)
+        let place = MomentDateStamp.Place(nx: center.x, ny: center.y, scale: stampScale, rings: look == .twin ? 2 : 1, look: look)
         let stamped = MomentDateStamp.apply(image, place: place)
         let audio = soundURL
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
@@ -1662,7 +1676,7 @@ private struct LahzaKeepFlow: View {
 
 private struct LahzaStampFace: View {
     let date: Date
-    var rings: Int
+    var look: MomentDateStamp.Look = .circle
 
     private var gold: Color { Color(red: 0.788, green: 0.659, blue: 0.298) }
     private var cream: Color { Color(red: 0.961, green: 0.902, blue: 0.784) }
@@ -1670,10 +1684,15 @@ private struct LahzaStampFace: View {
     var body: some View {
         let copy = MomentDateStamp.lines(date)
         ZStack {
-            if rings > 0 {
+            if look == .band {
+                VStack {
+                    Spacer()
+                    Rectangle().fill(gold).frame(height: 1.5).padding(.horizontal, 8)
+                }
+            } else {
                 Circle().fill(Color(red: 12 / 255, green: 10 / 255, blue: 8 / 255).opacity(0.72))
-                Circle().strokeBorder(gold, lineWidth: rings > 1 ? 3 : 3.5)
-                if rings > 1 {
+                Circle().strokeBorder(gold, lineWidth: look == .twin ? 3 : 3.5)
+                if look == .twin {
                     Circle().strokeBorder(gold.opacity(0.85), lineWidth: 1.5).padding(10)
                 }
             }
@@ -2519,6 +2538,248 @@ final class MomentsPlayerView: UIView {
         if let endObserver {
             NotificationCenter.default.removeObserver(endObserver)
         }
+    }
+}
+
+struct StoriesHome: View {
+    @EnvironmentObject private var appState: AppState
+    @StateObject private var model = MomentsFeedViewModel()
+    @State private var opened = false
+
+    var body: some View {
+        ZStack {
+            ZohorDusk()
+            if opened, case .populated = model.phase {
+                VStack(spacing: 0) {
+                    RoomBackBar(title: "القصص") { opened = false }
+                    if case .populated(let moments) = model.phase {
+                        MomentsPager(moments: moments, selectedId: $model.selectedMomentId)
+                    }
+                }
+                .lahzaBackSwipe { opened = false }
+            } else {
+                VStack(spacing: 0) {
+                    HStack {
+                        Button { appState.showAccount = true } label: {
+                            PersonPhoto(
+                                url: appState.profile?.avatarUrl,
+                                name: appState.profile?.displayName ?? "",
+                                size: 36,
+                                fill: Color.white.opacity(0.08),
+                                ink: .white
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("حسابي")
+                        Spacer()
+                        Text("قصصي")
+                            .font(ZohorFont.title(20))
+                            .foregroundStyle(.white)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .padding(.bottom, 12)
+
+                    VStack(spacing: 0) {
+                        storyDoor(.everyone, title: "للجميع", hint: "اضغط لإضافة قصة", symbol: "globe")
+                        storyDoor(.friends, title: "للأصدقاء", hint: "اضغط لإضافة قصة", symbol: "person.2")
+                    }
+                    .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .padding(.horizontal, 16)
+
+                    switch model.phase {
+                    case .populated(let moments):
+                        ScrollView(showsIndicators: false) {
+                            VStack(spacing: 0) {
+                                ForEach(moments) { moment in
+                                    Button {
+                                        model.selectedMomentId = moment.id
+                                        opened = true
+                                    } label: {
+                                        HStack {
+                                            Image(systemName: "chevron.left")
+                                                .font(.system(size: 12, weight: .semibold))
+                                                .foregroundStyle(.white.opacity(0.35))
+                                            Spacer()
+                                            VStack(alignment: .trailing, spacing: 2) {
+                                                Text(moment.displayName.isEmpty ? moment.username : moment.displayName)
+                                                    .font(ZohorFont.body(16))
+                                                    .foregroundStyle(.white)
+                                                Text(moment.isPublic ? "للجميع" : "للأصدقاء")
+                                                    .font(ZohorFont.body(12))
+                                                    .foregroundStyle(.white.opacity(0.45))
+                                            }
+                                            Text(String((moment.displayName.isEmpty ? moment.username : moment.displayName).prefix(1)))
+                                                .font(ZohorFont.title(15))
+                                                .foregroundStyle(.white)
+                                                .frame(width: 42, height: 42)
+                                                .background(ZohorTheme.gold.opacity(0.35), in: Circle())
+                                        }
+                                        .padding(.vertical, 10)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.horizontal, 20)
+                            .padding(.top, 8)
+                        }
+                    default:
+                        VStack(spacing: 14) {
+                            Spacer()
+                            Image(systemName: "person.2")
+                                .font(.system(size: 28, weight: .regular))
+                                .foregroundStyle(.white.opacity(0.7))
+                                .frame(width: 92, height: 92)
+                                .background(Color.white.opacity(0.06), in: Circle())
+                            Text("لا توجد قصص")
+                                .font(ZohorFont.title(20))
+                                .foregroundStyle(.white)
+                            Button {
+                                Task { await model.load(using: appState.apiClient, userId: appState.session?.userId) }
+                            } label: {
+                                Text("تحديث")
+                                    .font(ZohorFont.body(15))
+                                    .foregroundStyle(.black)
+                                    .padding(.horizontal, 22)
+                                    .frame(height: 36)
+                                    .background(ZohorTheme.gold, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            Spacer()
+                        }
+                    }
+                }
+            }
+        }
+        .task {
+            await model.load(using: appState.apiClient, userId: appState.session?.userId)
+        }
+    }
+
+    private func storyDoor(_ door: StoryDoor, title: String, hint: String, symbol: String) -> some View {
+        Button {
+            appState.storyDoor = door
+            appState.selectedTab = .camera
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.35))
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(title)
+                        .font(ZohorFont.body(16))
+                        .foregroundStyle(.white)
+                    Text(hint)
+                        .font(ZohorFont.body(12))
+                        .foregroundStyle(.white.opacity(0.45))
+                }
+                Image(systemName: symbol)
+                    .font(.system(size: 16, weight: .regular))
+                    .foregroundStyle(ZohorTheme.gold)
+                    .frame(width: 36, height: 36)
+                    .background(ZohorTheme.gold.opacity(0.16), in: Circle())
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+    }
+}
+
+struct CameraRoom: View {
+    @EnvironmentObject private var appState: AppState
+    @StateObject private var model = MomentsFeedViewModel()
+    @StateObject private var locator = DeviceLocator()
+    @State private var showStamp = false
+
+    var body: some View {
+        ZStack {
+            ZohorDusk()
+            if showStamp {
+                LahzaKeepFlow(onClose: { showStamp = false })
+            } else if model.draft != nil {
+                MomentPublishSheet(
+                    options: $model.publish,
+                    people: model.followingPeople,
+                    isBusy: model.isCapturing,
+                    onCancel: { model.cancelPublish() },
+                    onTogglePerson: { id in
+                        if model.publish.audienceIds.contains(id) {
+                            model.publish.audienceIds.remove(id)
+                        } else {
+                            model.publish.audienceIds.insert(id)
+                        }
+                    },
+                    onSelectAll: {
+                        let ids = Set(model.followingPeople.map(\.id))
+                        model.publish.audienceIds = model.publish.audienceIds == ids ? [] : ids
+                    },
+                    onPublish: {
+                        Task {
+                            locator.prepare()
+                            var lat: Double?
+                            var lng: Double?
+                            if model.publish.onMap, let point = await locator.current() {
+                                lat = point.latitude
+                                lng = point.longitude
+                            }
+                            await model.confirmPublish(using: appState.apiClient, latitude: lat, longitude: lng)
+                        }
+                    }
+                )
+            } else {
+                VStack(spacing: 0) {
+                    HStack(spacing: 18) {
+                        cameraExit("الخريطة", symbol: "map") { appState.selectedTab = .map }
+                        cameraExit("البث", symbol: "video") { appState.selectedTab = .live }
+                        cameraExit("ختم", symbol: "seal") { showStamp = true }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .padding(.bottom, 6)
+                    MomentsCaptureStudio(
+                        title: "الكاميرا",
+                        onClose: { appState.selectedTab = .stories },
+                        onImage: { image in
+                            openPublish(.image(image))
+                        },
+                        onVideo: { data, name, mime in
+                            openPublish(.video(data, name, mime))
+                        }
+                    )
+                }
+            }
+        }
+        .task { await model.loadFollowingPeople(using: appState.apiClient) }
+    }
+
+    private func openPublish(_ draft: MomentPublishDraft) {
+        model.beginPublish(draft)
+        if appState.storyDoor == .friends {
+            model.publish.isPublic = false
+            model.publish.isPrivate = true
+        }
+        Task { await model.loadFollowingPeople(using: appState.apiClient) }
+    }
+
+    private func cameraExit(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: symbol)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(ZohorTheme.gold)
+                    .frame(width: 42, height: 42)
+                    .background(Color.white.opacity(0.06), in: Circle())
+                Text(title)
+                    .font(ZohorFont.body(11))
+                    .foregroundStyle(.white.opacity(0.75))
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 }
 
