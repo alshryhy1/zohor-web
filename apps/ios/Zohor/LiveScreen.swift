@@ -1467,6 +1467,25 @@ struct LiveScreen: View {
         }
         .frame(maxWidth: inRoom ? .infinity : ZohorTheme.contentMaxWidth)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .overlay(alignment: .topLeading) {
+            Button(action: exitRoom) {
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.backward")
+                        .font(.system(size: 14, weight: .semibold))
+                    Text("رجوع")
+                        .font(ZohorFont.body(15))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Color.black.opacity(0.62), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("رجوع")
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+        }
+        .lahzaBackSwipe(perform: exitRoom)
         .confirmationDialog(model.staffTarget?.name ?? "إجراء", isPresented: Binding(
             get: { model.staffTarget != nil },
             set: { if !$0 { model.staffTarget = nil } }
@@ -1592,6 +1611,24 @@ struct LiveScreen: View {
                 UIApplication.shared.isIdleTimerDisabled = false
             }
         }
+    }
+
+    private func exitRoom() {
+        camera.stop()
+        agora.stop()
+        voiceMicJoined = false
+        appState.isBroadcasting = false
+        appState.liveImmersed = false
+        let client = appState.apiClient
+        let userId = appState.session?.userId
+        if model.voiceRoom != nil {
+            Task { await model.leaveVoice(using: client, sessionUserId: userId) }
+        } else if isHosting {
+            Task { await model.end(using: client) }
+        } else if isViewer {
+            model.leaveWatch()
+        }
+        appState.selectedTab = .camera
     }
 
     private func liveNameChips(_ hosts: [LiveHost], onTap: @escaping (LiveHost) -> Void) -> some View {
@@ -1930,14 +1967,19 @@ private struct VoiceRoomFloor: View {
     var body: some View {
         ZStack {
             MediaStageFrame(backdropUrl: backdropUrl, backdropImage: backdropImage)
-            LazyVGrid(columns: columns, spacing: 14) {
-                ForEach(places) { place in
-                    voiceSlot(place)
+            ScrollView(showsIndicators: false) {
+                LazyVGrid(columns: columns, spacing: 14) {
+                    ForEach(places) { place in
+                        voiceSlot(place)
+                    }
                 }
+                .padding(.horizontal, 14)
+                .padding(.top, 56)
+                .padding(.bottom, 18)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 18)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
         .clipShape(RoundedRectangle(cornerRadius: ZohorTheme.radiusMedia, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("مقاعد الغرفة الصوتية")
@@ -3177,4 +3219,9 @@ private struct LiveCameraPreview: UIViewRepresentable {
 private final class LivePreviewView: UIView {
     override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
     var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        clipsToBounds = true
+    }
 }

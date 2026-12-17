@@ -42,14 +42,6 @@ struct MainShellView: View {
                 .lahzaBackSwipe { appState.selectedTab = .camera }
         case .live:
             LiveScreen()
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    if !appState.liveImmersed {
-                        RoomBackBar(title: "البث") { appState.selectedTab = .camera }
-                    }
-                }
-                .lahzaBackSwipe {
-                    if !appState.liveImmersed { appState.selectedTab = .camera }
-                }
         }
     }
 }
