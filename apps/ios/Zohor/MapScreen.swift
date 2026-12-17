@@ -779,5 +779,6 @@ private struct MapPostViewer: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(ZohorTheme.canvas.opacity(0.98))
+        .lahzaBackSwipe(perform: onClose)
     }
 }

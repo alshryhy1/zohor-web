@@ -378,6 +378,7 @@ private struct AccountSettingsView: View {
             }
             .padding(.horizontal, 24)
         }
+        .lahzaBackSwipe(perform: onClose)
     }
 
     private var emailText: String {
@@ -562,6 +563,7 @@ private struct FollowPeopleScreen: View {
             Spacer(minLength: 0)
         }
         .task { await model.load(kind, using: appState.apiClient) }
+        .lahzaBackSwipe(perform: onClose)
     }
 }
 
@@ -733,6 +735,7 @@ struct PublicAccountScreen: View {
         .task {
             await load()
         }
+        .lahzaBackSwipe(perform: onClose)
     }
 
     private func load() async {
@@ -850,6 +853,7 @@ struct PublishedMomentViewer: View {
             .padding(.top, 10)
             .padding(.bottom, 16)
         }
+        .lahzaBackSwipe(perform: onClose)
     }
 }
 

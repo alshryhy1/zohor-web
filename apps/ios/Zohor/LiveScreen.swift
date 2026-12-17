@@ -1659,6 +1659,7 @@ private struct LiveBrowseSheet: View {
         }
         .padding(20)
         .background(ZohorTheme.canvas)
+        .lahzaBackSwipe(perform: onClose)
     }
 }
 
@@ -2446,6 +2447,7 @@ private struct LiveBeautyTray: View {
         }
         .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .padding(.horizontal, 10)
+        .lahzaBackSwipe(perform: onClose)
     }
 }
 
@@ -2581,6 +2583,7 @@ private struct LiveInviteSheet: View {
                 .frame(height: 0.55)
         }
         .environment(\.layoutDirection, .rightToLeft)
+        .lahzaBackSwipe(perform: onClose)
     }
 }
 
@@ -2746,6 +2749,7 @@ private struct LiveGiftTray: View {
                 .fill(ZohorTheme.gold.opacity(0.34))
                 .frame(height: 0.55)
         }
+        .lahzaBackSwipe(perform: onClose)
         .gesture(
             DragGesture(minimumDistance: 12)
                 .onEnded { value in

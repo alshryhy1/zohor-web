@@ -1561,6 +1561,10 @@ private struct LahzaKeepFlow: View {
             .padding(.horizontal, 24)
             .padding(.bottom, 12)
         }
+        .lahzaBackSwipe(edgeOnly: true) {
+            player?.stop()
+            onClose()
+        }
     }
 
     private func setStampScale(_ next: CGFloat) {
@@ -1943,6 +1947,7 @@ struct MomentPublishSheet: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .lahzaBackSwipe(perform: onCancel)
     }
 
     private var canAddMore: Bool {
@@ -2201,6 +2206,7 @@ struct MomentsCaptureStudio: View {
                 }
             }
         }
+        .lahzaBackSwipe(perform: onClose)
     }
 }
 

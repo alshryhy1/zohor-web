@@ -1,6 +1,26 @@
 import SwiftUI
 import UIKit
 
+extension View {
+    /// الرجوع بالزر وبالسحب الأفقي يمينًا أو يسارًا.
+    func lahzaBackSwipe(edgeOnly: Bool = false, perform: @escaping () -> Void) -> some View {
+        simultaneousGesture(
+            DragGesture(minimumDistance: 20, coordinateSpace: .local)
+                .onEnded { value in
+                    let dx = value.translation.width
+                    let dy = value.translation.height
+                    guard abs(dx) > 72, abs(dx) > abs(dy) * 1.35 else { return }
+                    if edgeOnly {
+                        let width = UIScreen.main.bounds.width
+                        let start = value.startLocation.x
+                        guard start < 36 || start > width - 36 else { return }
+                    }
+                    perform()
+                }
+        )
+    }
+}
+
 struct ZohorScreenHeader: View {
     let title: String
     let subtitle: String

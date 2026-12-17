@@ -325,6 +325,7 @@ struct ChatScreen: View {
                 .padding(.top, 8)
                 .padding(.bottom, 12)
         }
+        .lahzaBackSwipe { model.closeThread() }
     }
 
     private func threadChrome(_ thread: ChatThread) -> some View {
