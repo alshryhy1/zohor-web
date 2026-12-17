@@ -382,18 +382,7 @@ struct MapScreen: View {
                             }
                         }
                     case .empty:
-                        mapPanel {
-                            VStack(alignment: .trailing, spacing: 8) {
-                                Text("لا لقطات على الخريطة")
-                                    .font(.headline.weight(.semibold))
-                                    .foregroundStyle(ZohorTheme.ink)
-                                    .frame(maxWidth: .infinity, alignment: .trailing)
-                                Text("ارفع صورة أو فيديو لتظهر كلقطة في موقعك على الخريطة.")
-                                    .font(.footnote.weight(.medium))
-                                    .foregroundStyle(ZohorTheme.inkMuted)
-                                    .frame(maxWidth: .infinity, alignment: .trailing)
-                            }
-                        }
+                        EmptyView()
                     case .populated:
                         EmptyView()
                     }

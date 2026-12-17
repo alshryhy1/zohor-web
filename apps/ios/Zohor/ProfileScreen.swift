@@ -133,7 +133,7 @@ struct ProfileScreen: View {
     private var accountHome: some View {
         ScrollView(showsIndicators: false) {
         VStack(alignment: .trailing, spacing: 18) {
-            LahzaBar(title: "حسابي", detail: "هويتك داخل لحظاتك") {
+            LahzaBar(title: profileBarTitle, detail: "") {
                 Button {
                     showSettings = true
                 } label: {
@@ -155,6 +155,13 @@ struct ProfileScreen: View {
             AccountStatsRow(stats: model.stats) { kind in
                 followList = kind
             }
+            .padding(.horizontal, 8)
+
+            VStack(alignment: .trailing, spacing: 10) {
+                PublishedMomentsGrid(moments: model.published) { moment in
+                    model.openedMoment = moment
+                }
+            }
             .padding(.horizontal, 24)
 
             ProfileWalletCard(client: appState.apiClient)
@@ -162,17 +169,6 @@ struct ProfileScreen: View {
 
             HostPayoutCard(client: appState.apiClient)
                 .padding(.horizontal, 24)
-
-            VStack(alignment: .trailing, spacing: 10) {
-                Text("منشوراتك")
-                    .font(ZohorFont.body(14))
-                    .foregroundStyle(.white.opacity(0.52))
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                PublishedMomentsGrid(moments: model.published) { moment in
-                    model.openedMoment = moment
-                }
-            }
-            .padding(.horizontal, 24)
 
             if let message = model.photoMessage {
                 Text(message)
@@ -188,6 +184,13 @@ struct ProfileScreen: View {
             Spacer(minLength: 24)
         }
         }
+    }
+
+    private var profileBarTitle: String {
+        let name = model.profile?.displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !name.isEmpty { return name }
+        let handle = model.profile?.username.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return handle.isEmpty ? "حسابي" : handle
     }
 
     @ViewBuilder
@@ -866,12 +869,7 @@ private struct AccountStatsRow: View {
             divider
             stat(stats.likes, "إعجابات")
         }
-        .padding(.vertical, 12)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
-        }
+        .padding(.vertical, 4)
         .accessibilityElement(children: .contain)
     }
 
@@ -912,17 +910,10 @@ private struct IdentityCard: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
                 if !handle.isEmpty {
-                    Text(handle)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(.white.opacity(0.62))
+                    Text("@\(handle)")
+                        .font(ZohorFont.body(14))
+                        .foregroundStyle(.white.opacity(0.55))
                         .lineLimit(1)
-                }
-                if let email, !email.isEmpty {
-                    Text(email)
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(.white.opacity(0.38))
-                        .lineLimit(1)
-                        .environment(\.layoutDirection, .leftToRight)
                 }
             }
             PhotosPicker(selection: $photoItem, matching: .images) {
@@ -1237,9 +1228,9 @@ private struct ProfileAvatar: View {
                 .fill(Color.white.opacity(0.08))
             Circle()
                 .stroke(Color.white.opacity(0.16), lineWidth: 0.8)
-            PersonPhoto(url: imageURL, name: name, size: 72)
+            PersonPhoto(url: imageURL, name: name, size: 86)
         }
-        .frame(width: 72, height: 72)
+        .frame(width: 86, height: 86)
         .clipShape(Circle())
         .accessibilityHidden(true)
     }

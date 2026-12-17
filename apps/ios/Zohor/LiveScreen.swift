@@ -819,9 +819,9 @@ struct LiveScreen: View {
             return ""
         }
         if !watchableLives.isEmpty || !model.voiceRooms.isEmpty {
-            return "بثوث قائمة — اضغط الاسم للدخول"
+            return "الآن"
         }
-        return "ابدأ بثك أو ادخل بثًا مباشرًا"
+        return ""
     }
 
     private var roomIdentityName: String {
@@ -2236,15 +2236,9 @@ private struct LiveHostStage: View {
                     .font(.system(size: 30, weight: .semibold))
                     .foregroundStyle(ZohorTheme.gold)
             }
-            VStack(spacing: 8) {
-                Text("لا يوجد بث الآن")
-                    .font(ZohorFont.display(28))
-                    .foregroundStyle(.white)
-                Text("ابدأ من الزر العريض، أو افتح غرفة صوت")
-                    .font(ZohorFont.body(16))
-                    .foregroundStyle(.white.opacity(0.74))
-                    .multilineTextAlignment(.center)
-            }
+            Text("البث")
+                .font(ZohorFont.title(22))
+                .foregroundStyle(.white)
         }
         .padding(.horizontal, 28)
     }

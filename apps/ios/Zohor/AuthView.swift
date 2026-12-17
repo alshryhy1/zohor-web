@@ -117,7 +117,7 @@ struct AuthView: View {
                 .foregroundStyle(.white)
                 .minimumScaleFactor(0.8)
 
-            Text(mode == .signUp ? "أنشئ حسابك وابدأ لحظاتك" : "صورتك، خريطتك، وبثك")
+            Text(mode == .signUp ? "حساب جديد" : "ادخل")
                 .font(ZohorFont.body(16))
                 .foregroundStyle(.white.opacity(0.68))
                 .multilineTextAlignment(.center)

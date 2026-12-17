@@ -6,8 +6,8 @@ struct MainTabBar: View {
     var isBroadcasting: Bool = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private let calmGreen = Color(red: 0.42, green: 0.68, blue: 0.52)
-    private let calmGreenSoft = Color(red: 0.42, green: 0.68, blue: 0.52).opacity(0.55)
+    private let calmGreen = Color.white
+    private let calmGreenSoft = Color.white.opacity(0.38)
     private let liveRed = Color(red: 0.92, green: 0.22, blue: 0.26)
     private let liveRedSoft = Color(red: 0.92, green: 0.22, blue: 0.26).opacity(0.78)
 
@@ -31,7 +31,11 @@ struct MainTabBar: View {
         .padding(.top, 10)
         .frame(minHeight: 58)
         .background {
-            Color.black.ignoresSafeArea(edges: .bottom)
+            ZStack {
+                Rectangle().fill(.ultraThinMaterial)
+                Color.black.opacity(0.72)
+            }
+            .ignoresSafeArea(edges: .bottom)
         }
         .overlay(alignment: .top) {
             Rectangle()

@@ -450,6 +450,15 @@ struct MomentsScreen: View {
                             .padding(.top, 12)
                     }
 
+                    if model.scope != .live {
+                        MomentsPresenceRail(
+                            name: appState.profile?.displayName ?? appState.profile?.username ?? "",
+                            avatar: appState.profile?.avatarUrl,
+                            onCapture: { showCapture = true },
+                            onKeep: { showLahzaKeep = true }
+                        )
+                    }
+
                     switch model.phase {
                     case .loading:
                         MomentsCoverCopy(scope: model.scope)
@@ -1025,44 +1034,62 @@ private struct ZohorDeleteMark: View {
     }
 }
 
+private struct MomentsPresenceRail: View {
+    let name: String
+    let avatar: URL?
+    let onCapture: () -> Void
+    let onKeep: () -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 16) {
+                Button(action: onCapture) {
+                    VStack(spacing: 6) {
+                        ZStack(alignment: .bottomLeading) {
+                            PersonPhoto(url: avatar, name: name, size: 62, fill: Color.white.opacity(0.08), ink: .white)
+                                .overlay { Circle().strokeBorder(.white, lineWidth: 1.6) }
+                            Image(systemName: "plus.circle.fill")
+                                .font(.system(size: 18))
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(.black, .white)
+                                .offset(x: -2, y: 2)
+                        }
+                        Text("لحظتك")
+                            .font(ZohorFont.body(11))
+                            .foregroundStyle(.white.opacity(0.8))
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("لحظتك")
+
+                Button(action: onKeep) {
+                    VStack(spacing: 6) {
+                        ZStack {
+                            Circle().stroke(ZohorTheme.gold, lineWidth: 1.6).frame(width: 62, height: 62)
+                            Circle().stroke(ZohorTheme.gold.opacity(0.35), lineWidth: 6).frame(width: 48, height: 48)
+                        }
+                        Text("ختم")
+                            .font(ZohorFont.body(11))
+                            .foregroundStyle(ZohorTheme.gold)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("ختم")
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+        }
+        .environment(\.layoutDirection, .rightToLeft)
+    }
+}
+
 private struct MomentsCoverCopy: View {
     let scope: MomentsFeedScope
 
     var body: some View {
-        VStack(spacing: 0) {
-            Spacer(minLength: 12)
-            VStack(spacing: 14) {
-                ZStack {
-                    Circle()
-                        .stroke(ZohorTheme.gold.opacity(0.9), lineWidth: 1.4)
-                        .frame(width: 92, height: 92)
-                    Circle()
-                        .stroke(ZohorTheme.gold.opacity(0.28), lineWidth: 7)
-                        .frame(width: 76, height: 76)
-                }
-                Text(scope.emptyTitle)
-                    .font(ZohorFont.title(22))
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                Text(scope.emptyDetail)
-                    .font(ZohorFont.body(15))
-                    .foregroundStyle(.white.opacity(0.62))
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 36)
-            .frame(maxWidth: .infinity)
-            .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
-            }
-            .padding(.horizontal, 20)
-            Spacer(minLength: 12)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .combine)
+        Color.clear
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityLabel(scope.emptyTitle)
     }
 }
 
