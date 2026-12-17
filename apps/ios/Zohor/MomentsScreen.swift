@@ -301,7 +301,13 @@ final class MomentsFeedViewModel: ObservableObject {
             let isLiked = await liked
             let source = await counts
             let likes = source?.likes ?? selectedMoment?.likes ?? 0
-            engagement = MomentEngagement(liked: isLiked, likes: likes, comments: comments)
+            let local = MomentLocalStore.load(id)
+            var next = MomentEngagement(liked: isLiked || local.liked, likes: max(likes, local.liked ? max(local.likes, 1) : likes), comments: comments)
+            if next.comments.isEmpty, !local.comments.isEmpty {
+                next.comments = local.comments
+            }
+            engagement = next
+            MomentLocalStore.save(id, next)
             if let source, let index = allMoments.firstIndex(where: { $0.id == id }) {
                 allMoments[index].likes = source.likes
                 allMoments[index].comments = source.comments
@@ -328,9 +334,15 @@ final class MomentsFeedViewModel: ObservableObject {
         let liked = !engagement.liked
         engagement.liked = liked
         engagement.likes = max(0, engagement.likes + (liked ? 1 : -1))
+        MomentLocalStore.save(id, engagement)
         Task {
             await client?.setMomentLiked(id: id, liked: liked)
             await refreshEngagement(using: client)
+            if engagement.liked != liked {
+                engagement.liked = liked
+                engagement.likes = max(engagement.likes, liked ? 1 : 0)
+                MomentLocalStore.save(id, engagement)
+            }
         }
     }
 
@@ -339,13 +351,21 @@ final class MomentsFeedViewModel: ObservableObject {
         guard let id = selectedMomentId, !text.isEmpty else { return }
         commentDraft = ""
         commentOpen = true
+        let pending = MomentComment(id: UUID().uuidString, text: text, at: "", creator: asCreator)
+        engagement.comments.append(pending)
+        MomentLocalStore.save(id, engagement)
         Task {
             do {
                 try await client?.addMomentComment(id: id, text: text)
             } catch {
                 captureMessage = (error as? LocalizedError)?.errorDescription ?? "تعذر إرسال التعليق."
             }
+            let kept = engagement.comments
             await refreshEngagement(using: client)
+            if !engagement.comments.contains(where: { $0.text == text }) {
+                engagement.comments = kept
+                MomentLocalStore.save(id, engagement)
+            }
         }
     }
 
@@ -1240,9 +1260,8 @@ struct MomentStage: View {
                     .clipped()
                     .allowsHitTesting(false)
             } else {
-                MomentsPhoto(url: moment.mediaUrl)
+                MomentsPhoto(url: moment.mediaUrl, fills: false)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipped()
             }
 
             LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
@@ -1522,14 +1541,20 @@ private struct LahzaKeepFlow: View {
                                     .frame(width: side, height: side)
                                     .scaleEffect(breathe)
                             }
-                            .position(x: center.x * geo.size.width, y: center.y * geo.size.height)
+                            .position(fittedStampPoint(in: geo.size, image: image.size))
                             .gesture(
                                 DragGesture()
                                     .onChanged { value in
-                                        center = CGPoint(
-                                            x: min(0.86, max(0.14, dragOrigin.x + value.translation.width / geo.size.width)),
-                                            y: min(0.86, max(0.14, dragOrigin.y + value.translation.height / geo.size.height))
+                                        let fitted = fittedImageRect(in: geo.size, image: image.size)
+                                        let origin = CGPoint(
+                                            x: fitted.minX + dragOrigin.x * fitted.width,
+                                            y: fitted.minY + dragOrigin.y * fitted.height
                                         )
+                                        let point = CGPoint(
+                                            x: origin.x + value.translation.width,
+                                            y: origin.y + value.translation.height
+                                        )
+                                        center = imagePoint(point, in: fitted)
                                     }
                                     .onEnded { _ in dragOrigin = center }
                             )
@@ -1624,6 +1649,25 @@ private struct LahzaKeepFlow: View {
         } catch {
             notice = "تعذر تشغيل ملف الصوت."
         }
+    }
+
+    private func fittedImageRect(in view: CGSize, image: CGSize) -> CGRect {
+        let imageSize = CGSize(width: max(image.width, 1), height: max(image.height, 1))
+        let scale = min(view.width / imageSize.width, view.height / imageSize.height)
+        let width = imageSize.width * scale
+        let height = imageSize.height * scale
+        return CGRect(x: (view.width - width) / 2, y: (view.height - height) / 2, width: width, height: height)
+    }
+
+    private func fittedStampPoint(in view: CGSize, image: CGSize) -> CGPoint {
+        let fitted = fittedImageRect(in: view, image: image)
+        return CGPoint(x: fitted.minX + center.x * fitted.width, y: fitted.minY + center.y * fitted.height)
+    }
+
+    private func imagePoint(_ point: CGPoint, in fitted: CGRect) -> CGPoint {
+        let x = (point.x - fitted.minX) / max(fitted.width, 1)
+        let y = (point.y - fitted.minY) / max(fitted.height, 1)
+        return CGPoint(x: min(0.9, max(0.1, x)), y: min(0.9, max(0.1, y)))
     }
 
     private func publishStamp(_ image: UIImage) {
@@ -2558,19 +2602,30 @@ struct StoriesHome: View {
             if opened, case .populated(let moments) = model.phase {
                 VStack(spacing: 0) {
                     RoomBackBar(title: "القصص") { closeStory() }
-                    ZStack(alignment: .trailing) {
+                    ZStack(alignment: .bottom) {
                         MomentsPager(moments: moments, selectedId: $model.selectedMomentId)
-                        storyActions
-                            .padding(.trailing, 8)
-                    }
-                    if model.commentOpen {
-                        MomentsCommentPanel(
-                            comments: model.engagement.comments,
-                            text: $model.commentDraft,
-                            submit: { model.submitComment(asCreator: model.isOwner(appState.session?.userId), using: appState.apiClient) }
-                        )
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 8)
+                        VStack(spacing: 8) {
+                            HStack {
+                                Spacer(minLength: 0)
+                                storyActions
+                            }
+                            if let message = model.captureMessage, !message.isEmpty {
+                                Text(message)
+                                    .font(ZohorFont.body(13))
+                                    .foregroundStyle(.white)
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
+                            }
+                            if model.commentOpen {
+                                MomentsCommentPanel(
+                                    comments: model.engagement.comments,
+                                    text: $model.commentDraft,
+                                    submit: { model.submitComment(asCreator: model.isOwner(appState.session?.userId), using: appState.apiClient) }
+                                )
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 10)
+                        .background(Color.black.opacity(model.commentOpen ? 0.45 : 0))
                     }
                 }
                 .lahzaBackSwipe { closeStory() }
@@ -2740,7 +2795,12 @@ struct StoriesHome: View {
                     Task { await appState.toggleFollow(userId) }
                 }
             },
-            onDelete: {}
+            onDelete: {
+                Task {
+                    await model.deleteSelected(using: appState.apiClient)
+                    if model.selectedMoment == nil { closeStory() }
+                }
+            }
         )
     }
 
@@ -2808,6 +2868,7 @@ struct CameraRoom: View {
                 LahzaKeepFlow(onClose: { showStamp = false }, onPublish: { image in
                     showStamp = false
                     openPublish(.image(image))
+                    Task { await model.confirmPublish(using: appState.apiClient) }
                 })
             } else if model.draft != nil {
                 MomentPublishSheet(
