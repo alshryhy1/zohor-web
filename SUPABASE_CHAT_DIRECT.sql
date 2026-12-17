@@ -28,18 +28,31 @@ alter table public.conversations enable row level security;
 alter table public.conversation_members enable row level security;
 alter table public.messages enable row level security;
 
+-- فحص العضوية يتجاوز سياسات الجدول حتى لا تسأل السياسة نفسها.
+create or replace function public.is_conversation_member(p_conversation_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.conversation_members
+    where conversation_id = p_conversation_id
+      and user_id = auth.uid()
+  );
+$$;
+
+revoke all on function public.is_conversation_member(uuid) from public;
+grant execute on function public.is_conversation_member(uuid) to authenticated;
+
 drop policy if exists "conversations_select_for_members" on public.conversations;
 create policy "conversations_select_for_members"
 on public.conversations
 for select
 to authenticated
-using (
-  exists (
-    select 1 from public.conversation_members cm
-    where cm.conversation_id = conversations.id
-      and cm.user_id = auth.uid()
-  )
-);
+using (public.is_conversation_member(id));
 
 drop policy if exists "conversation_members_select_self" on public.conversation_members;
 create policy "conversation_members_select_self"
@@ -53,26 +66,14 @@ create policy "conversation_members_select_peers"
 on public.conversation_members
 for select
 to authenticated
-using (
-  exists (
-    select 1 from public.conversation_members mine
-    where mine.conversation_id = conversation_members.conversation_id
-      and mine.user_id = auth.uid()
-  )
-);
+using (public.is_conversation_member(conversation_id));
 
 drop policy if exists "messages_select_for_members" on public.messages;
 create policy "messages_select_for_members"
 on public.messages
 for select
 to authenticated
-using (
-  exists (
-    select 1 from public.conversation_members cm
-    where cm.conversation_id = messages.conversation_id
-      and cm.user_id = auth.uid()
-  )
-);
+using (public.is_conversation_member(conversation_id));
 
 create or replace function public.chat_start_direct(p_user_id uuid default null, p_username text default null)
 returns jsonb
