@@ -2590,38 +2590,61 @@ struct StoriesHome: View {
                     switch model.phase {
                     case .populated(let moments):
                         ScrollView(showsIndicators: false) {
-                            VStack(spacing: 0) {
-                                ForEach(moments) { moment in
-                                    Button {
-                                        model.selectedMomentId = moment.id
-                                        opened = true
-                                    } label: {
-                                        HStack {
-                                            Image(systemName: "chevron.left")
-                                                .font(.system(size: 12, weight: .semibold))
-                                                .foregroundStyle(.white.opacity(0.35))
-                                            Spacer()
-                                            VStack(alignment: .trailing, spacing: 2) {
-                                                Text(moment.displayName.isEmpty ? moment.username : moment.displayName)
-                                                    .font(ZohorFont.body(16))
-                                                    .foregroundStyle(.white)
-                                                Text(moment.isPublic ? "للجميع" : "للأصدقاء")
-                                                    .font(ZohorFont.body(12))
-                                                    .foregroundStyle(.white.opacity(0.45))
+                            VStack(alignment: .trailing, spacing: 14) {
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 16) {
+                                        ForEach(storyPeople(moments)) { person in
+                                            Button {
+                                                model.selectedMomentId = person.firstMomentId
+                                                opened = true
+                                            } label: {
+                                                VStack(spacing: 6) {
+                                                    PersonPhoto(url: person.avatar, name: person.name, size: 64, fill: Color.white.opacity(0.08), ink: .white)
+                                                        .overlay {
+                                                            Circle().strokeBorder(ZohorTheme.gold, lineWidth: 2)
+                                                        }
+                                                    Text(person.name)
+                                                        .font(ZohorFont.body(11))
+                                                        .foregroundStyle(.white.opacity(0.88))
+                                                        .lineLimit(1)
+                                                        .frame(width: 72)
+                                                }
                                             }
-                                            Text(String((moment.displayName.isEmpty ? moment.username : moment.displayName).prefix(1)))
-                                                .font(ZohorFont.title(15))
-                                                .foregroundStyle(.white)
-                                                .frame(width: 42, height: 42)
-                                                .background(ZohorTheme.gold.opacity(0.35), in: Circle())
+                                            .buttonStyle(.plain)
+                                            .accessibilityLabel(person.name)
                                         }
-                                        .padding(.vertical, 10)
                                     }
-                                    .buttonStyle(.plain)
+                                    .padding(.horizontal, 16)
+                                    .padding(.top, 16)
                                 }
+                                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                                    ForEach(moments) { moment in
+                                        Button {
+                                            model.selectedMomentId = moment.id
+                                            opened = true
+                                        } label: {
+                                            MomentsPhoto(url: moment.mediaUrl)
+                                                .frame(height: 220)
+                                                .frame(maxWidth: .infinity)
+                                                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                                .overlay(alignment: .bottomTrailing) {
+                                                    Text(moment.shownName)
+                                                        .font(ZohorFont.body(12))
+                                                        .foregroundStyle(.white)
+                                                        .lineLimit(1)
+                                                        .padding(.horizontal, 8)
+                                                        .padding(.vertical, 4)
+                                                        .background(Color.black.opacity(0.45), in: Capsule())
+                                                        .padding(8)
+                                                }
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityLabel(moment.shownName)
+                                    }
+                                }
+                                .padding(.horizontal, 16)
                             }
-                            .padding(.horizontal, 20)
-                            .padding(.top, 8)
+                            .padding(.bottom, 16)
                         }
                     default:
                         VStack(spacing: 14) {
@@ -2654,6 +2677,25 @@ struct StoriesHome: View {
         .task {
             await model.load(using: appState.apiClient, userId: appState.session?.userId)
         }
+    }
+
+    private struct StoryPerson: Identifiable {
+        let id: String
+        let name: String
+        let avatar: URL?
+        let firstMomentId: String
+    }
+
+    private func storyPeople(_ moments: [Moment]) -> [StoryPerson] {
+        var seen: Set<String> = []
+        var people: [StoryPerson] = []
+        for moment in moments {
+            let key = moment.userId.trimmingCharacters(in: .whitespacesAndNewlines)
+            let id = key.isEmpty ? moment.username : key
+            guard !id.isEmpty, seen.insert(id).inserted else { continue }
+            people.append(StoryPerson(id: id, name: moment.shownName, avatar: moment.avatarUrl, firstMomentId: moment.id))
+        }
+        return people
     }
 
     private func storyDoor(_ door: StoryDoor, title: String, hint: String, symbol: String) -> some View {
