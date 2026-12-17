@@ -2731,14 +2731,14 @@ struct CameraRoom: View {
                 )
             } else {
                 VStack(spacing: 0) {
-                    HStack(spacing: 18) {
-                        cameraExit("الخريطة", symbol: "map") { appState.selectedTab = .map }
-                        cameraExit("البث", symbol: "video") { appState.selectedTab = .live }
-                        cameraExit("ختم", symbol: "seal") { showStamp = true }
+                    HStack(spacing: 0) {
+                        cameraExit("الخريطة", kind: .map) { appState.selectedTab = .map }
+                        cameraExit("البث", kind: .live) { appState.selectedTab = .live }
+                        cameraExit("ختم", kind: .stamp) { showStamp = true }
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 8)
-                    .padding(.bottom, 6)
+                    .padding(.horizontal, 28)
+                    .padding(.top, 6)
+                    .padding(.bottom, 2)
                     MomentsCaptureStudio(
                         title: "الكاميرا",
                         onClose: { appState.selectedTab = .stories },
@@ -2764,22 +2764,99 @@ struct CameraRoom: View {
         Task { await model.loadFollowingPeople(using: appState.apiClient) }
     }
 
-    private func cameraExit(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+    private func cameraExit(_ title: String, kind: CameraToolMark.Kind, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: symbol)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(ZohorTheme.gold)
-                    .frame(width: 42, height: 42)
-                    .background(Color.white.opacity(0.06), in: Circle())
+            VStack(spacing: 7) {
+                ZStack {
+                    Circle()
+                        .fill(Color.white.opacity(0.05))
+                    Circle()
+                        .strokeBorder(ZohorTheme.gold.opacity(0.72), lineWidth: 1.25)
+                    CameraToolMark(kind: kind)
+                        .frame(width: 26, height: 26)
+                        .foregroundStyle(ZohorTheme.gold)
+                }
+                .frame(width: 54, height: 54)
                 Text(title)
-                    .font(ZohorFont.body(11))
-                    .foregroundStyle(.white.opacity(0.75))
+                    .font(ZohorFont.body(12))
+                    .foregroundStyle(.white.opacity(0.92))
             }
             .frame(maxWidth: .infinity)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
+    }
+}
+
+private struct CameraToolMark: View {
+    enum Kind { case map, live, stamp }
+    var kind: Kind
+
+    var body: some View {
+        Canvas { context, size in
+            let stroke = StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round)
+            switch kind {
+            case .map:
+                pin(in: context, size: size, stroke: stroke)
+            case .live:
+                live(in: context, size: size, stroke: stroke)
+            case .stamp:
+                stamp(in: context, size: size, stroke: stroke)
+            }
+        }
+    }
+
+    private func pin(in context: GraphicsContext, size: CGSize, stroke: StrokeStyle) {
+        let w = size.width
+        let h = size.height
+        var body = Path()
+        body.move(to: CGPoint(x: w * 0.5, y: h * 0.96))
+        body.addCurve(
+            to: CGPoint(x: w * 0.5, y: h * 0.08),
+            control1: CGPoint(x: w * 0.02, y: h * 0.62),
+            control2: CGPoint(x: w * 0.08, y: h * 0.08)
+        )
+        body.addCurve(
+            to: CGPoint(x: w * 0.5, y: h * 0.96),
+            control1: CGPoint(x: w * 0.92, y: h * 0.08),
+            control2: CGPoint(x: w * 0.98, y: h * 0.62)
+        )
+        context.stroke(body, with: .foreground, style: stroke)
+        let hole = w * 0.13
+        let center = CGPoint(x: w * 0.5, y: h * 0.36)
+        context.stroke(
+            Path(ellipseIn: CGRect(x: center.x - hole, y: center.y - hole, width: hole * 2, height: hole * 2)),
+            with: .foreground,
+            style: stroke
+        )
+    }
+
+    private func live(in context: GraphicsContext, size: CGSize, stroke: StrokeStyle) {
+        let w = size.width
+        let h = size.height
+        let body = CGRect(x: w * 0.04, y: h * 0.30, width: w * 0.58, height: h * 0.42)
+        context.stroke(Path(roundedRect: body, cornerRadius: 2.2), with: .foreground, style: stroke)
+        var lens = Path()
+        lens.move(to: CGPoint(x: w * 0.66, y: h * 0.40))
+        lens.addLine(to: CGPoint(x: w * 0.96, y: h * 0.26))
+        lens.addLine(to: CGPoint(x: w * 0.96, y: h * 0.76))
+        lens.addLine(to: CGPoint(x: w * 0.66, y: h * 0.62))
+        lens.closeSubpath()
+        context.stroke(lens, with: .foreground, style: stroke)
+    }
+
+    private func stamp(in context: GraphicsContext, size: CGSize, stroke: StrokeStyle) {
+        let side = min(size.width, size.height)
+        let outer = CGRect(x: (size.width - side) / 2, y: (size.height - side) / 2, width: side, height: side)
+        context.stroke(Path(ellipseIn: outer.insetBy(dx: 1, dy: 1)), with: .foreground, style: stroke)
+        context.stroke(Path(ellipseIn: outer.insetBy(dx: side * 0.18, dy: side * 0.18)), with: .foreground, style: stroke)
+        let midY = size.height * 0.50
+        var lines = Path()
+        lines.move(to: CGPoint(x: size.width * 0.36, y: midY - 2.2))
+        lines.addLine(to: CGPoint(x: size.width * 0.64, y: midY - 2.2))
+        lines.move(to: CGPoint(x: size.width * 0.40, y: midY + 2.4))
+        lines.addLine(to: CGPoint(x: size.width * 0.60, y: midY + 2.4))
+        context.stroke(lines, with: .foreground, style: StrokeStyle(lineWidth: 1.35, lineCap: .round))
     }
 }
 
