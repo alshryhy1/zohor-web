@@ -425,7 +425,10 @@ struct MomentsScreen: View {
                     onClose: { openedAccount = nil }
                 )
             } else if showLahzaKeep {
-                LahzaKeepFlow(onClose: { showLahzaKeep = false })
+                LahzaKeepFlow(onClose: { showLahzaKeep = false }, onPublish: { image in
+                    showLahzaKeep = false
+                    model.beginPublish(.image(image))
+                })
             } else if showCapture {
                 MomentsCaptureStudio(
                     onClose: { showCapture = false },
@@ -1418,6 +1421,7 @@ enum MomentDateStamp {
 
 private struct LahzaKeepFlow: View {
     let onClose: () -> Void
+    var onPublish: (UIImage) -> Void = { _ in }
 
     @State private var preview: UIImage?
     @State private var notice: String?
@@ -1582,8 +1586,8 @@ private struct LahzaKeepFlow: View {
                     .padding(.horizontal, 28)
             }
 
-            Button(action: { save(image) }) {
-                Text(saving ? "جارٍ الحفظ" : "حفظ في الاستوديو")
+            Button(action: { publishStamp(image) }) {
+                Text(saving ? "جارٍ النشر" : "نشر القصة")
                     .font(ZohorFont.title(17))
                     .foregroundStyle(.black)
                     .frame(maxWidth: .infinity)
@@ -1622,11 +1626,13 @@ private struct LahzaKeepFlow: View {
         }
     }
 
-    private func save(_ image: UIImage) {
+    private func publishStamp(_ image: UIImage) {
         saving = true
         notice = nil
         let place = MomentDateStamp.Place(nx: center.x, ny: center.y, scale: stampScale, rings: look == .twin ? 2 : 1, look: look)
         let stamped = MomentDateStamp.apply(image, place: place)
+        onPublish(stamped)
+        saving = false
         let audio = soundURL
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
             let allowed = status == .authorized || status == .limited
@@ -2549,14 +2555,32 @@ struct StoriesHome: View {
     var body: some View {
         ZStack {
             ZohorDusk()
-            if opened, case .populated = model.phase {
+            if opened, case .populated(let moments) = model.phase {
                 VStack(spacing: 0) {
-                    RoomBackBar(title: "القصص") { opened = false }
-                    if case .populated(let moments) = model.phase {
+                    RoomBackBar(title: "القصص") { closeStory() }
+                    ZStack(alignment: .trailing) {
                         MomentsPager(moments: moments, selectedId: $model.selectedMomentId)
+                        storyActions
+                            .padding(.trailing, 8)
+                    }
+                    if model.commentOpen {
+                        MomentsCommentPanel(
+                            comments: model.engagement.comments,
+                            text: $model.commentDraft,
+                            submit: { model.submitComment(asCreator: model.isOwner(appState.session?.userId), using: appState.apiClient) }
+                        )
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 8)
                     }
                 }
-                .lahzaBackSwipe { opened = false }
+                .lahzaBackSwipe { closeStory() }
+                .onAppear {
+                    appState.storyOpen = true
+                    Task { await model.refreshEngagement(using: appState.apiClient) }
+                }
+                .onChange(of: model.selectedMomentId) { _, _ in
+                    Task { await model.refreshEngagement(using: appState.apiClient) }
+                }
             } else {
                 VStack(spacing: 0) {
                     HStack {
@@ -2677,6 +2701,47 @@ struct StoriesHome: View {
         .task {
             await model.load(using: appState.apiClient, userId: appState.session?.userId)
         }
+        .onAppear {
+            Task { await model.load(using: appState.apiClient, userId: appState.session?.userId) }
+        }
+        .onDisappear { appState.storyOpen = false }
+    }
+
+    private func closeStory() {
+        opened = false
+        model.commentOpen = false
+        appState.storyOpen = false
+    }
+
+    private var storyActions: some View {
+        MomentsSideActions(
+            ownerName: model.selectedMoment?.shownName ?? "",
+            ownerAvatar: model.selectedMoment?.avatarUrl,
+            views: model.selectedMoment?.views ?? 0,
+            liked: model.engagement.liked,
+            likes: model.engagement.likes,
+            comments: model.engagement.comments.count,
+            isOwner: model.isOwner(appState.session?.userId),
+            canFollow: model.canFollow(appState.session?.userId),
+            canMessage: model.canFollow(appState.session?.userId),
+            following: model.isFollowingSelected(appState.followingIds),
+            enabled: model.selectedMoment != nil,
+            onOpenAccount: { appState.showAccount = true },
+            onLike: { model.toggleLike(using: appState.apiClient) },
+            onComment: { model.commentOpen.toggle() },
+            onShare: {},
+            onMessage: {
+                if let moment = model.selectedMoment {
+                    appState.openChat(userId: moment.userId, username: moment.username)
+                }
+            },
+            onFollow: {
+                if let userId = model.selectedMoment?.userId {
+                    Task { await appState.toggleFollow(userId) }
+                }
+            },
+            onDelete: {}
+        )
     }
 
     private struct StoryPerson: Identifiable {
@@ -2740,7 +2805,10 @@ struct CameraRoom: View {
         ZStack {
             ZohorDusk()
             if showStamp {
-                LahzaKeepFlow(onClose: { showStamp = false })
+                LahzaKeepFlow(onClose: { showStamp = false }, onPublish: { image in
+                    showStamp = false
+                    openPublish(.image(image))
+                })
             } else if model.draft != nil {
                 MomentPublishSheet(
                     options: $model.publish,

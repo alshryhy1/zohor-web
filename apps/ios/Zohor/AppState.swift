@@ -19,6 +19,7 @@ final class AppState: ObservableObject {
     @Published var selectedTab: AppTab = .stories
     @Published var showAccount = false
     @Published var storyDoor: StoryDoor = .everyone
+    @Published var storyOpen = false
     @Published var isBroadcasting = false
     @Published var liveImmersed = false
     @Published var authError: String?
@@ -176,6 +177,7 @@ final class AppState: ObservableObject {
         pendingChat = nil
         isBroadcasting = false
         liveImmersed = false
+        storyOpen = false
         profile = nil
         session = next
         bindRemotePhotos()
@@ -233,6 +235,7 @@ final class AppState: ObservableObject {
         profile = nil
         selectedTab = .stories
         showAccount = false
+        storyOpen = false
         isBroadcasting = false
         liveImmersed = false
         clearAuthError()

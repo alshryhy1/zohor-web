@@ -4,7 +4,7 @@ struct MainShellView: View {
     @EnvironmentObject private var appState: AppState
 
     private var showsRooms: Bool {
-        !appState.liveImmersed && !appState.showAccount && appState.selectedTab != .map && appState.selectedTab != .live
+        !appState.liveImmersed && !appState.showAccount && !appState.storyOpen && appState.selectedTab != .map && appState.selectedTab != .live
     }
 
     var body: some View {
