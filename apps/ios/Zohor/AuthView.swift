@@ -112,13 +112,13 @@ struct AuthView: View {
 
     private var brand: some View {
         VStack(spacing: isCompactHeight ? 10 : 14) {
-            Text("لحظة")
-                .font(.system(dynamicTypeSize.isAccessibilitySize ? .title : .largeTitle, design: .default, weight: .heavy))
+            Text("لحظاتك")
+                .font(ZohorFont.display(dynamicTypeSize.isAccessibilitySize ? 34 : 44))
                 .foregroundStyle(.white)
                 .minimumScaleFactor(0.8)
 
-            Text(mode == .signUp ? "أنشئ حسابك وابدأ لحظاتك" : "لحظاتك وبثك، في مكان واحد")
-                .font(.subheadline.weight(.medium))
+            Text(mode == .signUp ? "حساب جديد" : "ادخل")
+                .font(ZohorFont.body(16))
                 .foregroundStyle(.white.opacity(0.68))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -126,7 +126,7 @@ struct AuthView: View {
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
-        .accessibilityLabel("لحظة")
+        .accessibilityLabel("لحظاتك")
     }
 
     private var photoPicker: some View {

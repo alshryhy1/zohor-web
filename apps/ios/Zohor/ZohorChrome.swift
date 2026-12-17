@@ -1,6 +1,26 @@
 import SwiftUI
 import UIKit
 
+extension View {
+    /// الرجوع بالزر وبالسحب الأفقي يمينًا أو يسارًا.
+    func lahzaBackSwipe(edgeOnly: Bool = false, perform: @escaping () -> Void) -> some View {
+        simultaneousGesture(
+            DragGesture(minimumDistance: 20, coordinateSpace: .local)
+                .onEnded { value in
+                    let dx = value.translation.width
+                    let dy = value.translation.height
+                    guard abs(dx) > 72, abs(dx) > abs(dy) * 1.35 else { return }
+                    if edgeOnly {
+                        let width = UIScreen.main.bounds.width
+                        let start = value.startLocation.x
+                        guard start < 36 || start > width - 36 else { return }
+                    }
+                    perform()
+                }
+        )
+    }
+}
+
 struct ZohorScreenHeader: View {
     let title: String
     let subtitle: String
@@ -8,12 +28,12 @@ struct ZohorScreenHeader: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 4) {
             Text(title)
-                .font(.system(.title3, design: .default, weight: .bold))
+                .font(ZohorFont.title(20))
                 .foregroundStyle(ZohorTheme.ink)
                 .frame(maxWidth: .infinity, alignment: .trailing)
             if !subtitle.isEmpty {
                 Text(subtitle)
-                    .font(.footnote.weight(.medium))
+                    .font(ZohorFont.body(13))
                     .foregroundStyle(ZohorTheme.inkMuted)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .fixedSize(horizontal: false, vertical: true)
@@ -21,6 +41,62 @@ struct ZohorScreenHeader: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+    }
+}
+
+struct LahzaBar<Trailing: View>: View {
+    var title: String
+    var detail: String = ""
+    private let trailing: Trailing
+
+    init(title: String, detail: String = "", @ViewBuilder trailing: () -> Trailing) {
+        self.title = title
+        self.detail = detail
+        self.trailing = trailing()
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 10) {
+                HStack(spacing: 8) {
+                    Circle()
+                        .strokeBorder(ZohorTheme.gold, lineWidth: 1.4)
+                        .frame(width: 16, height: 16)
+                        .overlay {
+                            Circle()
+                                .fill(ZohorTheme.gold)
+                                .frame(width: 5, height: 5)
+                        }
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(title)
+                            .font(ZohorFont.title(20))
+                            .foregroundStyle(.white)
+                        if !detail.isEmpty {
+                            Text(detail)
+                                .font(ZohorFont.body(12))
+                                .foregroundStyle(.white.opacity(0.52))
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                Spacer(minLength: 8)
+                trailing
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 6)
+            .padding(.bottom, 10)
+            Rectangle()
+                .fill(Color.white.opacity(0.08))
+                .frame(height: 0.5)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+extension LahzaBar where Trailing == EmptyView {
+    init(title: String, detail: String = "") {
+        self.init(title: title, detail: detail) { EmptyView() }
     }
 }
 

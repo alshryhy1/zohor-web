@@ -9,6 +9,7 @@ final class DeviceLocator: NSObject, ObservableObject, CLLocationManagerDelegate
 
     private let manager = CLLocationManager()
     private var waiter: CheckedContinuation<CLLocationCoordinate2D?, Never>?
+    private var authWaiter: CheckedContinuation<Bool, Never>?
 
     override init() {
         super.init()
@@ -25,20 +26,33 @@ final class DeviceLocator: NSObject, ObservableObject, CLLocationManagerDelegate
 
     func current() async -> CLLocationCoordinate2D? {
         if let coordinate { return coordinate }
-        manager.requestWhenInUseAuthorization()
         switch manager.authorizationStatus {
+        case .notDetermined:
+            manager.requestWhenInUseAuthorization()
+            let granted = await waitForAuthorization()
+            if !granted { return nil }
         case .denied, .restricted:
             denied = true
             return nil
         default:
             break
         }
+        manager.requestLocation()
         return await withCheckedContinuation { continuation in
             waiter = continuation
-            manager.requestLocation()
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 8_000_000_000)
                 self?.finishWait()
+            }
+        }
+    }
+
+    private func waitForAuthorization() async -> Bool {
+        await withCheckedContinuation { continuation in
+            authWaiter = continuation
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 8_000_000_000)
+                self?.finishAuth(false)
             }
         }
     }
@@ -63,11 +77,19 @@ final class DeviceLocator: NSObject, ObservableObject, CLLocationManagerDelegate
         case .authorizedAlways, .authorizedWhenInUse:
             denied = false
             manager.startUpdatingLocation()
+            finishAuth(true)
         case .denied, .restricted:
             denied = true
+            finishAuth(false)
         default:
             break
         }
+    }
+
+    private func finishAuth(_ granted: Bool) {
+        guard let authWaiter else { return }
+        self.authWaiter = nil
+        authWaiter.resume(returning: granted)
     }
 }
 
@@ -179,9 +201,17 @@ final class MapPostsViewModel: ObservableObject {
             message = "اختر وجهة نشر واحدة على الأقل."
             return
         }
-        if publish.onMap, latitude == nil || longitude == nil {
-            message = "يلزم الموقع لنشر اللقطة على الخريطة."
-            return
+        var options = publish
+        var mapSkipped = false
+        if options.onMap, latitude == nil || longitude == nil {
+            let hasOther = options.isPublic || options.isPrivate || !options.audienceIds.isEmpty
+            if hasOther {
+                options.onMap = false
+                mapSkipped = true
+            } else {
+                message = "الخريطة تحتاج الموقع. فعّل الموقع ثم أعد النشر."
+                return
+            }
         }
         guard let client else {
             message = "تعذر رفع اللقطة."
@@ -204,15 +234,23 @@ final class MapPostsViewModel: ObservableObject {
             }
             try await client.createMoment(
                 mediaUrl: uploaded,
-                description: publish.descriptionText,
-                options: publish,
+                description: options.descriptionText,
+                options: options,
                 latitude: latitude,
                 longitude: longitude
             )
             self.draft = nil
             publish = MomentPublishOptions(isPublic: true, isPrivate: false, onMap: true)
             await load(using: client)
+            if mapSkipped {
+                message = "انحفظت اللحظة. ما طلعت في الخريطة لأن الموقع غير متاح."
+            }
         } catch {
+            if case .server(let code, _, _) = error as? ZohorAPIError, code == "map_insert_failed" {
+                self.draft = nil
+                publish = MomentPublishOptions(isPublic: true, isPrivate: false, onMap: true)
+                await load(using: client)
+            }
             message = (error as? LocalizedError)?.errorDescription ?? "تعذر رفع اللقطة."
         }
     }
@@ -308,9 +346,16 @@ struct MapScreen: View {
             .ignoresSafeArea(edges: .top)
 
             VStack(spacing: 0) {
-                ZohorScreenHeader(title: "الخريطة", subtitle: "منشورات تنتهي خلال ساعات")
-                    .padding(.horizontal, 20)
-                    .padding(.top, 12)
+                LahzaBar(title: "الخريطة", detail: "تنتهي خلال ساعات")
+                    .background(alignment: .top) {
+                        LinearGradient(
+                            colors: [Color.black.opacity(0.62), Color.black.opacity(0.0)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: 108)
+                        .ignoresSafeArea(edges: .top)
+                    }
 
                 if let message = model.message, !message.isEmpty {
                     Text(message)
@@ -337,18 +382,7 @@ struct MapScreen: View {
                             }
                         }
                     case .empty:
-                        mapPanel {
-                            VStack(alignment: .trailing, spacing: 8) {
-                                Text("لا لقطات على الخريطة")
-                                    .font(.headline.weight(.semibold))
-                                    .foregroundStyle(ZohorTheme.ink)
-                                    .frame(maxWidth: .infinity, alignment: .trailing)
-                                Text("ارفع صورة أو فيديو لتظهر كلقطة في موقعك على الخريطة.")
-                                    .font(.footnote.weight(.medium))
-                                    .foregroundStyle(ZohorTheme.inkMuted)
-                                    .frame(maxWidth: .infinity, alignment: .trailing)
-                            }
-                        }
+                        EmptyView()
                     case .populated:
                         EmptyView()
                     }
@@ -367,9 +401,9 @@ struct MapScreen: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(model.isUploading)
-                    .foregroundStyle(ZohorTheme.canvas)
-                    .background(ZohorTheme.ink, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .padding(.horizontal, 20)
+                    .foregroundStyle(Color(red: 0.07, green: 0.06, blue: 0.05))
+                    .background(ZohorTheme.gold, in: Capsule())
+                    .padding(.horizontal, 72)
                     .padding(.bottom, 16)
                     .accessibilityLabel("رفع لقطة على الخريطة")
                 }
@@ -650,7 +684,7 @@ private struct MapPostViewer: View {
                 if post.isVideo {
                     MomentsVideoPlayer(url: post.mediaUrl, isActive: true)
                 } else {
-                    MomentsPhoto(url: post.mediaUrl)
+                    MomentsPhoto(url: post.mediaUrl, fills: false)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -745,5 +779,6 @@ private struct MapPostViewer: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(ZohorTheme.canvas.opacity(0.98))
+        .lahzaBackSwipe(perform: onClose)
     }
 }

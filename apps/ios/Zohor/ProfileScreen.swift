@@ -133,17 +133,14 @@ struct ProfileScreen: View {
     private var accountHome: some View {
         ScrollView(showsIndicators: false) {
         VStack(alignment: .trailing, spacing: 18) {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .trailing, spacing: 6) {
-                    Text("حسابي")
-                        .font(.system(size: 40, weight: .bold))
+            LahzaBar(title: profileBarTitle, detail: "") {
+                if appState.showAccount {
+                    Button("رجوع") { appState.showAccount = false }
+                        .font(ZohorFont.body(15))
                         .foregroundStyle(.white)
-                        .minimumScaleFactor(0.75)
-                    Text("هويتك داخل لحظة")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.white.opacity(0.62))
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("رجوع")
                 }
-                .frame(maxWidth: .infinity, alignment: .trailing)
                 Button {
                     showSettings = true
                 } label: {
@@ -153,9 +150,6 @@ struct ProfileScreen: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("الإعدادات")
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 14)
-            .accessibilityElement(children: .contain)
 
             IdentityCard(
                 email: appState.session?.email,
@@ -168,6 +162,19 @@ struct ProfileScreen: View {
             AccountStatsRow(stats: model.stats) { kind in
                 followList = kind
             }
+            .padding(.horizontal, 8)
+
+            VStack(spacing: 0) {
+                accountLink("الأصدقاء", symbol: "person.2") { followList = .followers }
+                accountLink("الإعدادات", symbol: "gearshape") { showSettings = true }
+            }
+            .padding(.horizontal, 20)
+
+            VStack(alignment: .trailing, spacing: 10) {
+                PublishedMomentsGrid(moments: model.published) { moment in
+                    model.openedMoment = moment
+                }
+            }
             .padding(.horizontal, 24)
 
             ProfileWalletCard(client: appState.apiClient)
@@ -175,17 +182,6 @@ struct ProfileScreen: View {
 
             HostPayoutCard(client: appState.apiClient)
                 .padding(.horizontal, 24)
-
-            VStack(alignment: .trailing, spacing: 10) {
-                Text("منشوراتك")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.52))
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                PublishedMomentsGrid(moments: model.published) { moment in
-                    model.openedMoment = moment
-                }
-            }
-            .padding(.horizontal, 24)
 
             if let message = model.photoMessage {
                 Text(message)
@@ -201,6 +197,34 @@ struct ProfileScreen: View {
             Spacer(minLength: 24)
         }
         }
+    }
+
+    private func accountLink(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.4))
+                Spacer()
+                Text(title)
+                    .font(ZohorFont.body(16))
+                    .foregroundStyle(.white)
+                Image(systemName: symbol)
+                    .font(.system(size: 16, weight: .regular))
+                    .foregroundStyle(ZohorTheme.gold)
+                    .frame(width: 28)
+            }
+            .padding(.vertical, 14)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+    }
+
+    private var profileBarTitle: String {
+        let name = model.profile?.displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !name.isEmpty { return name }
+        let handle = model.profile?.username.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return handle.isEmpty ? "حسابي" : handle
     }
 
     @ViewBuilder
@@ -388,6 +412,7 @@ private struct AccountSettingsView: View {
             }
             .padding(.horizontal, 24)
         }
+        .lahzaBackSwipe(perform: onClose)
     }
 
     private var emailText: String {
@@ -572,6 +597,7 @@ private struct FollowPeopleScreen: View {
             Spacer(minLength: 0)
         }
         .task { await model.load(kind, using: appState.apiClient) }
+        .lahzaBackSwipe(perform: onClose)
     }
 }
 
@@ -743,6 +769,7 @@ struct PublicAccountScreen: View {
         .task {
             await load()
         }
+        .lahzaBackSwipe(perform: onClose)
     }
 
     private func load() async {
@@ -860,6 +887,7 @@ struct PublishedMomentViewer: View {
             .padding(.top, 10)
             .padding(.bottom, 16)
         }
+        .lahzaBackSwipe(perform: onClose)
     }
 }
 
@@ -879,12 +907,7 @@ private struct AccountStatsRow: View {
             divider
             stat(stats.likes, "إعجابات")
         }
-        .padding(.vertical, 12)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
-        }
+        .padding(.vertical, 4)
         .accessibilityElement(children: .contain)
     }
 
@@ -925,17 +948,10 @@ private struct IdentityCard: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
                 if !handle.isEmpty {
-                    Text(handle)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(.white.opacity(0.62))
+                    Text("@\(handle)")
+                        .font(ZohorFont.body(14))
+                        .foregroundStyle(.white.opacity(0.55))
                         .lineLimit(1)
-                }
-                if let email, !email.isEmpty {
-                    Text(email)
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(.white.opacity(0.38))
-                        .lineLimit(1)
-                        .environment(\.layoutDirection, .leftToRight)
                 }
             }
             PhotosPicker(selection: $photoItem, matching: .images) {
@@ -971,7 +987,7 @@ private struct IdentityCard: View {
         }
         if !handle.isEmpty { return handle }
         if let email, let local = email.split(separator: "@").first { return String(local) }
-        return "حساب لحظة"
+        return "حساب لحظاتك"
     }
 }
 
@@ -1250,9 +1266,9 @@ private struct ProfileAvatar: View {
                 .fill(Color.white.opacity(0.08))
             Circle()
                 .stroke(Color.white.opacity(0.16), lineWidth: 0.8)
-            PersonPhoto(url: imageURL, name: name, size: 72)
+            PersonPhoto(url: imageURL, name: name, size: 86)
         }
-        .frame(width: 72, height: 72)
+        .frame(width: 86, height: 86)
         .clipShape(Circle())
         .accessibilityHidden(true)
     }

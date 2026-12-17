@@ -178,9 +178,13 @@ actor ZohorAPIClient {
 
     func startDirect(userId: String = "", username: String = "") async throws -> ChatThread {
         struct Body: Encodable {
-            let action = "start_direct"
             let userId: String?
             let username: String?
+
+            enum CodingKeys: String, CodingKey {
+                case userId = "p_user_id"
+                case username = "p_username"
+            }
         }
         struct Response: Decodable {
             let conversationId: String
@@ -190,14 +194,20 @@ actor ZohorAPIClient {
         }
         let cleanUser = userId.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanName = username.trimmingCharacters(in: .whitespacesAndNewlines)
-        let data = try await requestData(
-            path: "/api/chat",
-            method: "POST",
-            body: Body(
-                userId: cleanUser.isEmpty ? nil : cleanUser,
-                username: cleanName.isEmpty ? nil : cleanName
+        let data: Data
+        do {
+            data = try await supabaseSend(
+                "POST",
+                path: "/rest/v1/rpc/chat_start_direct",
+                json: Body(
+                    userId: cleanUser.isEmpty ? nil : cleanUser,
+                    username: cleanName.isEmpty ? nil : cleanName
+                ),
+                prefer: "return=representation"
             )
-        )
+        } catch {
+            throw chatFailure(error)
+        }
         let response = try JSONDecoder.zohor.decode(Response.self, from: data)
         let id = response.conversationId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !id.isEmpty else {
@@ -217,15 +227,14 @@ actor ZohorAPIClient {
     }
 
     func listConversations() async throws -> [Conversation] {
-        struct Body: Encodable { let action = "list_conversations" }
-        struct Response: Decodable { let conversations: [ConversationRow] }
-        let data = try await requestData(path: "/api/chat", method: "POST", body: Body())
-        let response = try JSONDecoder.zohor.decode(Response.self, from: data)
-        return response.conversations.compactMap(\.conversation)
+        do {
+            return try await listConversationsViaRest()
+        } catch {
+            throw chatFailure(error)
+        }
     }
 
     func messages(conversationId: String) async throws -> ChatThread {
-        struct Body: Encodable { let action = "get_messages"; let conversationId: String }
         struct Response: Decodable {
             let messages: [ChatMessageRow]
             let peerUserId: String?
@@ -236,7 +245,18 @@ actor ZohorAPIClient {
             let remaining: Int?
             let canSend: Bool?
         }
-        let data = try await requestData(path: "/api/chat", method: "POST", body: Body(conversationId: conversationId))
+        let data: Data
+        do {
+            struct Rpc: Encodable { let p_conversation_id: String }
+            data = try await supabaseSend(
+                "POST",
+                path: "/rest/v1/rpc/chat_thread",
+                json: Rpc(p_conversation_id: conversationId),
+                prefer: "return=representation"
+            )
+        } catch {
+            throw chatFailure(error)
+        }
         let response = try JSONDecoder.zohor.decode(Response.self, from: data)
         let items = response.messages.compactMap(\.message)
         let remaining = response.remaining ?? 3
@@ -256,8 +276,135 @@ actor ZohorAPIClient {
     }
 
     func sendMessage(conversationId: String, text: String) async throws {
-        struct Body: Encodable { let action = "send_message"; let conversationId: String; let text: String }
-        _ = try await requestData(path: "/api/chat", method: "POST", body: Body(conversationId: conversationId, text: text))
+        struct Body: Encodable {
+            let p_conversation_id: String
+            let p_text: String
+        }
+        do {
+            _ = try await supabaseSend(
+                "POST",
+                path: "/rest/v1/rpc/chat_send",
+                json: Body(p_conversation_id: conversationId, p_text: text),
+                prefer: "return=representation"
+            )
+        } catch {
+            throw chatFailure(error)
+        }
+    }
+
+    private func listConversationsViaRest() async throws -> [Conversation] {
+        guard let me = await sessionProvider()?.userId.trimmingCharacters(in: .whitespacesAndNewlines), !me.isEmpty else {
+            throw ZohorAPIError.missingSession
+        }
+        struct MemberRow: Decodable {
+            let conversation_id: String
+            let user_id: String
+        }
+        struct RoomRow: Decodable {
+            let id: String
+            let type: String?
+            let title: String?
+            let created_at: String?
+        }
+        struct NoteRow: Decodable {
+            let conversation_id: String
+            let body: String?
+            let created_at: String?
+        }
+        let mine: [MemberRow] = try await supabaseGet(
+            path: "/rest/v1/conversation_members",
+            query: [
+                URLQueryItem(name: "select", value: "conversation_id,user_id"),
+                URLQueryItem(name: "user_id", value: "eq.\(me)"),
+            ]
+        )
+        let ids = mine.map { $0.conversation_id.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        guard !ids.isEmpty else { return [] }
+        let filter = "in.(\(ids.joined(separator: ",")))"
+        let rooms: [RoomRow] = try await supabaseGet(
+            path: "/rest/v1/conversations",
+            query: [
+                URLQueryItem(name: "select", value: "id,type,title,created_at"),
+                URLQueryItem(name: "id", value: filter),
+                URLQueryItem(name: "order", value: "created_at.desc"),
+            ]
+        )
+        let peers: [MemberRow] = (try? await supabaseGet(
+            path: "/rest/v1/conversation_members",
+            query: [
+                URLQueryItem(name: "select", value: "conversation_id,user_id"),
+                URLQueryItem(name: "conversation_id", value: filter),
+                URLQueryItem(name: "user_id", value: "neq.\(me)"),
+            ]
+        )) ?? []
+        let notes: [NoteRow] = (try? await supabaseGet(
+            path: "/rest/v1/messages",
+            query: [
+                URLQueryItem(name: "select", value: "conversation_id,body,created_at"),
+                URLQueryItem(name: "conversation_id", value: filter),
+                URLQueryItem(name: "order", value: "created_at.desc"),
+            ]
+        )) ?? []
+        var peerByRoom: [String: String] = [:]
+        for row in peers {
+            let roomId = row.conversation_id.trimmingCharacters(in: .whitespacesAndNewlines)
+            let userId = row.user_id.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !roomId.isEmpty, !userId.isEmpty, peerByRoom[roomId] == nil {
+                peerByRoom[roomId] = userId
+            }
+        }
+        var lastByRoom: [String: NoteRow] = [:]
+        for row in notes {
+            let roomId = row.conversation_id.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !roomId.isEmpty, lastByRoom[roomId] == nil {
+                lastByRoom[roomId] = row
+            }
+        }
+        let names = await publicIdentities(for: Array(peerByRoom.values))
+        return rooms.compactMap { room in
+            let id = room.id.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !id.isEmpty else { return nil }
+            let peerId = peerByRoom[id] ?? ""
+            let ident = names[peerId.lowercased()]
+            let last = lastByRoom[id]
+            let body = last?.body?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return Conversation(
+                id: id,
+                type: ConversationType(rawValue: room.type ?? "") ?? .direct,
+                title: room.title ?? "",
+                createdAt: ZohorDate.parse(room.created_at),
+                lastMessage: body.isEmpty ? nil : LastMessage(body: body, createdAt: ZohorDate.parse(last?.created_at)),
+                peerUserId: peerId,
+                peerUsername: ident?.username ?? "",
+                peerDisplayName: ident?.displayName ?? ""
+            )
+        }
+    }
+
+    private func chatFailure(_ error: Error) -> Error {
+        guard case .server(let code, let message, let status) = error as? ZohorAPIError else { return error }
+        if message.contains("ثلاث رسائل") {
+            return ZohorAPIError.server(code: "follow_required", message: message, status: status)
+        }
+        let low = message.lowercased()
+        if low.contains("could not find the table") || low.contains("schema cache") {
+            return ZohorAPIError.server(
+                code: "missing_tables",
+                message: "المحادثات غير جاهزة. جداولها غير موجودة في المشروع.",
+                status: status
+            )
+        }
+        if low.contains("could not find the function") {
+            return ZohorAPIError.server(
+                code: "missing_rpc",
+                message: "بدء المحادثة غير جاهز بعد.",
+                status: status
+            )
+        }
+        if low.contains("invalid api key") {
+            return ZohorAPIError.server(code: code, message: "تعذر الاتصال بالمشروع.", status: status)
+        }
+        return error
     }
 
     func listMoments() async throws -> [Moment] {
@@ -406,14 +553,22 @@ actor ZohorAPIClient {
     }
 
     func listLiveHosts() async -> [LiveHost]? {
+        if let direct = try? await listLiveHostsViaRest(), !direct.isEmpty {
+            return direct
+        }
         if writesViaBFF {
             struct Body: Encodable { let action = "list" }
             struct Envelope: Decodable { let rooms: [LiveRoomRow]? }
             if let data = try? await requestPlainJSON(path: "/live/start", body: Body()),
-               let rows = try? JSONDecoder().decode(Envelope.self, from: data).rooms {
+               let rows = try? JSONDecoder().decode(Envelope.self, from: data).rooms,
+               !rows.isEmpty {
                 return rows.compactMap(\.host)
             }
         }
+        return (try? await listLiveHostsViaRest()) ?? []
+    }
+
+    private func listLiveHostsViaRest() async throws -> [LiveHost] {
         do {
             let rows: [LiveRoomRow] = try await supabaseGet(
                 path: "/rest/v1/live_rooms",
@@ -425,14 +580,14 @@ actor ZohorAPIClient {
             )
             return await withIdentitiesById(rows.compactMap(\.host))
         } catch {
-            let rows: [LiveRoomRow] = (try? await supabaseGet(
+            let rows: [LiveRoomRow] = try await supabaseGet(
                 path: "/rest/v1/live_rooms",
                 query: [
                     URLQueryItem(name: "select", value: "id,user_id,username,channel"),
                     URLQueryItem(name: "order", value: "created_at.desc"),
                     URLQueryItem(name: "limit", value: "40"),
                 ]
-            )) ?? []
+            )
             return await withIdentitiesById(rows.compactMap(\.host))
         }
     }
@@ -464,6 +619,9 @@ actor ZohorAPIClient {
     }
 
     func listVoiceRooms() async -> [VoiceRoom] {
+        if let direct = try? await listVoiceRoomsViaRest(), !direct.isEmpty {
+            return direct
+        }
         struct Body: Encodable { let action = "list" }
         struct Row: Decodable {
             let id: String?
@@ -474,21 +632,117 @@ actor ZohorAPIClient {
             let backdropUrl: String?
         }
         struct Envelope: Decodable { let rooms: [Row]? }
-        guard writesViaBFF,
-              let data = try? await requestPlainJSON(path: "/live/voice", body: Body()),
-              let decoded = try? JSONDecoder().decode(Envelope.self, from: data)
-        else { return [] }
-        return (decoded.rooms ?? []).compactMap { row in
-            guard let id = row.id, let host = row.hostUserId, !id.isEmpty, !host.isEmpty else { return nil }
+        if writesViaBFF,
+           let data = try? await requestPlainJSON(path: "/live/voice", body: Body()),
+           let decoded = try? JSONDecoder().decode(Envelope.self, from: data),
+           let rooms = decoded.rooms, !rooms.isEmpty {
+            return rooms.compactMap { row in
+                guard let id = row.id, let host = row.hostUserId, !id.isEmpty, !host.isEmpty else { return nil }
+                return VoiceRoom(
+                    id: id,
+                    hostUserId: host,
+                    username: row.username ?? "",
+                    channel: row.channel ?? "",
+                    displayName: row.displayName ?? "",
+                    backdropUrl: IdentityMedia.url(row.backdropUrl)
+                )
+            }
+        }
+        return (try? await listVoiceRoomsViaRest()) ?? []
+    }
+
+    private func listVoiceRoomsViaRest() async throws -> [VoiceRoom] {
+        struct Row: Decodable {
+            let id: String?
+            let host_user_id: String?
+            let username: String?
+            let channel: String?
+        }
+        let rows: [Row] = try await supabaseGet(
+            path: "/rest/v1/voice_rooms",
+            query: [
+                URLQueryItem(name: "select", value: "id,host_user_id,username,channel"),
+                URLQueryItem(name: "order", value: "created_at.desc"),
+                URLQueryItem(name: "limit", value: "40"),
+            ]
+        )
+        return rows.compactMap { row in
+            guard let id = row.id, let host = row.host_user_id, !id.isEmpty, !host.isEmpty else { return nil }
             return VoiceRoom(
                 id: id,
                 hostUserId: host,
                 username: row.username ?? "",
                 channel: row.channel ?? "",
-                displayName: row.displayName ?? "",
-                backdropUrl: IdentityMedia.url(row.backdropUrl)
+                displayName: ""
             )
         }
+    }
+
+    private func startVoiceViaRest() async throws -> VoiceBoard {
+        guard let session = await sessionProvider() else { throw ZohorAPIError.missingSession }
+        let username: String
+        if let profile = try? await profileViaRest(), !profile.username.isEmpty {
+            username = profile.username
+        } else if let email = session.email.split(separator: "@").first, !email.isEmpty {
+            username = String(email)
+        } else {
+            username = ""
+        }
+        let channel = String(("v" + session.userId.replacingOccurrences(of: "-", with: "")).prefix(32))
+        _ = try? await supabaseSend(
+            "DELETE",
+            path: "/rest/v1/voice_rooms",
+            query: [URLQueryItem(name: "host_user_id", value: "eq.\(session.userId)")]
+        )
+        struct Body: Encodable {
+            let host_user_id: String
+            let username: String
+            let channel: String
+        }
+        let data: Data
+        do {
+            data = try await supabaseSend(
+                "POST",
+                path: "/rest/v1/voice_rooms",
+                json: Body(host_user_id: session.userId, username: username, channel: channel),
+                prefer: "return=representation"
+            )
+        } catch {
+            let text = ((error as? LocalizedError)?.errorDescription ?? "").lowercased()
+            if text.contains("schema cache") || text.contains("could not find") || text.contains("voice_rooms") {
+                throw ZohorAPIError.server(
+                    code: "need_sql",
+                    message: "الغرف الصوتية غير جاهزة. جداولها غير موجودة في المشروع.",
+                    status: 400
+                )
+            }
+            throw error
+        }
+        struct Row: Decodable { let id: String?; let host_user_id: String?; let username: String?; let channel: String? }
+        let row = (try? JSONDecoder().decode([Row].self, from: data))?.first
+        guard let id = row?.id, !id.isEmpty else {
+            throw ZohorAPIError.server(code: "start_failed", message: "تعذر حفظ الغرفة الصوتية.", status: 500)
+        }
+        struct Seat: Encodable { let room_id: String; let user_id: String; let role: String }
+        _ = try? await supabaseSend(
+            "POST",
+            path: "/rest/v1/voice_room_seats",
+            json: Seat(room_id: id, user_id: session.userId, role: "host")
+        )
+        let room = VoiceRoom(
+            id: id,
+            hostUserId: session.userId,
+            username: row?.username ?? username,
+            channel: row?.channel ?? channel
+        )
+        var staff = LiveRoomStaff()
+        staff.isHost = true
+        return VoiceBoard(
+            room: room,
+            seats: [VoiceSeat(userId: session.userId, role: "host", username: room.username)],
+            canComment: true,
+            staff: staff
+        )
     }
 
     func voiceRoomThrowing(action: String, hostUserId: String? = nil, userId: String? = nil, text: String? = nil, backdropUrl: String? = nil) async throws -> VoiceBoard {
@@ -530,10 +784,25 @@ actor ZohorAPIClient {
             let moderatorIds: [String]?
             let mutedIds: [String]?
         }
-        let data = try await requestPlainJSON(
-            path: "/live/voice",
-            body: Body(action: action, hostUserId: hostUserId, userId: userId, text: text, backdropUrl: backdropUrl)
-        )
+        var restFailure: Error?
+        if action == "start" {
+            do {
+                let board = try await startVoiceViaRest()
+                if board.room != nil { return board }
+            } catch {
+                restFailure = error
+            }
+        }
+        let data: Data
+        do {
+            data = try await requestPlainJSON(
+                path: "/live/voice",
+                body: Body(action: action, hostUserId: hostUserId, userId: userId, text: text, backdropUrl: backdropUrl)
+            )
+        } catch {
+            if let restFailure { throw restFailure }
+            throw error
+        }
         let decoded = try JSONDecoder().decode(Envelope.self, from: data)
         let room: VoiceRoom? = {
             guard let row = decoded.room, let id = row.id, let host = row.hostUserId, !id.isEmpty else { return nil }
@@ -546,6 +815,14 @@ actor ZohorAPIClient {
                 backdropUrl: IdentityMedia.url(row.backdropUrl)
             )
         }()
+        if action == "start", room == nil {
+            if let restFailure { throw restFailure }
+            throw ZohorAPIError.server(
+                code: "need_sql",
+                message: decoded.message ?? "تعذر فتح الغرفة الصوتية.",
+                status: 400
+            )
+        }
         let seats = (decoded.seats ?? []).compactMap { row -> VoiceSeat? in
             guard let id = row.userId, !id.isEmpty else { return nil }
             return VoiceSeat(
@@ -616,23 +893,19 @@ actor ZohorAPIClient {
     }
 
     func startLive() async throws -> LiveHost {
-        var last: Error?
-        if writesViaBFF {
-            do {
-                struct Response: Decodable { let room: LiveRoomRow?; let message: String? }
-                let data = try await requestPlainJSON(path: "/live/start", body: EmptyRequest())
-                let decoded = try JSONDecoder().decode(Response.self, from: data)
-                if let host = decoded.room?.host {
-                    return host
-                }
-            } catch {
-                last = error
-            }
-        }
         do {
             return try await startLiveViaRest()
         } catch {
-            throw last ?? error
+            let saved = error
+            if writesViaBFF {
+                struct Response: Decodable { let room: LiveRoomRow?; let message: String? }
+                if let data = try? await requestPlainJSON(path: "/live/start", body: EmptyRequest()),
+                   let decoded = try? JSONDecoder().decode(Response.self, from: data),
+                   let host = decoded.room?.host {
+                    return host
+                }
+            }
+            throw saved
         }
     }
 
@@ -1812,18 +2085,26 @@ actor ZohorAPIClient {
                 let user_id: String
                 let username: String
             }
-            _ = try await supabaseSend(
-                "POST",
-                path: "/rest/v1/map_posts",
-                json: MapBody(
-                    media_url: mediaUrl.absoluteString,
-                    lat: latitude,
-                    lng: longitude,
-                    expires_at: expires,
-                    user_id: session.userId,
-                    username: username
+            do {
+                _ = try await supabaseSend(
+                    "POST",
+                    path: "/rest/v1/map_posts",
+                    json: MapBody(
+                        media_url: mediaUrl.absoluteString,
+                        lat: latitude,
+                        lng: longitude,
+                        expires_at: expires,
+                        user_id: session.userId,
+                        username: username
+                    )
                 )
-            )
+            } catch {
+                throw ZohorAPIError.server(
+                    code: "map_insert_failed",
+                    message: "انحفظت اللحظة. تعذر وضعها على الخريطة.",
+                    status: 200
+                )
+            }
         }
     }
 
@@ -1938,10 +2219,10 @@ actor ZohorAPIClient {
                 json: Body(user_id: session.userId, username: username, channel: channel)
             )
         }
-        if let mine = await listLiveHosts()?.first(where: { $0.userId == session.userId }) {
+        if let mine = try? await listLiveHostsViaRest().first(where: { $0.userId == session.userId }) {
             return mine
         }
-        return LiveHost(id: session.userId, userId: session.userId, username: username, displayName: "", channel: channel)
+        throw ZohorAPIError.server(code: "start_failed", message: "تعذر حفظ غرفة البث.", status: 500)
     }
 
     private static func liveChannel(for userId: String) -> String {
@@ -2209,9 +2490,12 @@ actor ZohorAPIClient {
         if !(200..<300).contains(http.statusCode) {
             let failure = try? JSONDecoder.zohor.decode(APIErrorPayload.self, from: data)
             let raw = failure?.message ?? ""
-            let message = raw.lowercased().contains("jwt")
+            let low = raw.lowercased()
+            let message = low.contains("jwt")
                 ? "انتهت الجلسة. سجّل دخول مرة أخرى."
-                : (raw.isEmpty ? "تعذر تنفيذ الطلب." : raw)
+                : (low.contains("invalid api key")
+                    ? "تعذر الاتصال بالمشروع."
+                    : (raw.isEmpty ? "تعذر تنفيذ الطلب." : raw))
             throw ZohorAPIError.server(
                 code: failure?.code ?? "server_error",
                 message: message,

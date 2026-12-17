@@ -4,16 +4,10 @@ import UIKit
 struct MainTabBar: View {
     @Binding var selection: AppTab
     var isBroadcasting: Bool = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private let calmGreen = Color(red: 0.42, green: 0.68, blue: 0.52)
-    private let calmGreenSoft = Color(red: 0.42, green: 0.68, blue: 0.52).opacity(0.55)
-    private let liveRed = Color(red: 0.92, green: 0.22, blue: 0.26)
-    private let liveRedSoft = Color(red: 0.92, green: 0.22, blue: 0.26).opacity(0.78)
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(AppTab.allCases) { tab in
+            ForEach(AppTab.rooms) { tab in
                 Button {
                     if selection != tab {
                         selection = tab
@@ -31,7 +25,11 @@ struct MainTabBar: View {
         .padding(.top, 10)
         .frame(minHeight: 58)
         .background {
-            Color.black.ignoresSafeArea(edges: .bottom)
+            ZStack {
+                Rectangle().fill(.ultraThinMaterial)
+                Color.black.opacity(0.72)
+            }
+            .ignoresSafeArea(edges: .bottom)
         }
         .overlay(alignment: .top) {
             Rectangle()
@@ -43,46 +41,43 @@ struct MainTabBar: View {
 
     @ViewBuilder
     private func tabLabel(for tab: AppTab) -> some View {
-        let isLive = tab == .live
-        VStack(spacing: isLive ? 4 : 3) {
-            if isLive {
-                ZohorLiveMark(
-                    isSelected: selection == tab,
-                    isBroadcasting: isBroadcasting,
-                    size: 26
-                )
-                .frame(width: 36, height: 36)
+        let on = selection == tab || (tab == .camera && (selection == .map || selection == .live))
+        VStack(spacing: tab == .camera ? 4 : 5) {
+            if tab == .camera {
+                ZStack {
+                    Circle()
+                        .fill(on || isBroadcasting ? ZohorTheme.gold : Color.white.opacity(0.12))
+                        .frame(width: 46, height: 46)
+                    Image(systemName: "camera")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(on || isBroadcasting ? Color.black : .white)
+                }
+                .offset(y: -8)
             } else {
                 Image(systemName: symbol(for: tab))
-                    .font(.system(size: 23, weight: selection == tab ? .semibold : .regular))
-                    .symbolRenderingMode(.monochrome)
+                    .font(.system(size: 20, weight: on ? .semibold : .regular))
                     .frame(width: 24, height: 24)
+                Capsule()
+                    .fill(on ? ZohorTheme.gold : Color.clear)
+                    .frame(width: 16, height: 2)
             }
             Text(tab.title)
-                .font(.caption2.weight(isLive || selection == tab ? .semibold : .regular))
+                .font(ZohorFont.body(11))
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
         }
-        .foregroundStyle(foreground(for: tab))
+        .foregroundStyle(on ? Color.white : Color.white.opacity(0.4))
         .frame(maxWidth: .infinity)
         .frame(minHeight: 48)
         .contentShape(Rectangle())
     }
 
-    private func foreground(for tab: AppTab) -> Color {
-        if tab == .live {
-            return isBroadcasting || selection == tab ? liveRed : liveRedSoft
-        }
-        return selection == tab ? calmGreen : calmGreenSoft
-    }
-
     private func symbol(for tab: AppTab) -> String {
         switch tab {
-        case .moments: return "photo"
+        case .stories: return "book.closed"
+        case .camera: return "camera"
+        case .chats: return "bubble.left.and.bubble.right"
         case .map: return "map"
-        case .live: return "circle"
-        case .chat: return "message"
-        case .profile: return "person.crop.circle"
+        case .live: return "video"
         }
     }
 }

@@ -54,6 +54,16 @@ drop policy if exists "voice_seats_select" on public.voice_room_seats;
 create policy "voice_seats_select"
 on public.voice_room_seats for select to authenticated using (true);
 
+drop policy if exists "voice_seats_insert_own" on public.voice_room_seats;
+create policy "voice_seats_insert_own"
+on public.voice_room_seats for insert to authenticated
+with check (user_id = auth.uid());
+
+drop policy if exists "voice_seats_delete_own" on public.voice_room_seats;
+create policy "voice_seats_delete_own"
+on public.voice_room_seats for delete to authenticated
+using (user_id = auth.uid());
+
 drop policy if exists "voice_comments_select" on public.voice_room_comments;
 create policy "voice_comments_select"
 on public.voice_room_comments for select to authenticated using (true);

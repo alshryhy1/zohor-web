@@ -12,5 +12,13 @@
 	<string>$(ZOHOR_AGORA_APP_ID)</string>
 	<key>ZOHOR_AGORA_APP_CERTIFICATE</key>
 	<string>$(ZOHOR_AGORA_APP_CERTIFICATE)</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>Tajawal-Regular.ttf</string>
+		<string>Tajawal-Medium.ttf</string>
+		<string>Tajawal-Bold.ttf</string>
+		<string>Tajawal-ExtraBold.ttf</string>
+		<string>Amiri-Regular.ttf</string>
+	</array>
 </dict>
 </plist>

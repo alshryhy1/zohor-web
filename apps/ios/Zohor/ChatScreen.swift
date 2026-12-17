@@ -155,6 +155,7 @@ struct ChatScreen: View {
     @EnvironmentObject private var appState: AppState
     @StateObject private var model = ChatInboxViewModel()
     @FocusState private var focus: ChatFocus?
+    @State private var composing = false
 
     private enum ChatFocus: Hashable {
         case username
@@ -164,15 +165,13 @@ struct ChatScreen: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: ZohorTheme.space16) {
             header
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
 
-            if model.thread == nil {
+            if model.thread == nil, composing {
                 startComposer
                     .padding(.horizontal, 20)
             }
 
-            if let notice = model.notice, !notice.isEmpty {
+            if let notice = model.notice, !notice.isEmpty, !phaseShows(notice) {
                 ZohorInlineNotice(message: notice)
                     .padding(.horizontal, 20)
             }
@@ -197,6 +196,9 @@ struct ChatScreen: View {
         .onChange(of: appState.pendingChat) { _, _ in
             Task { await consumePendingChat() }
         }
+        .onChange(of: model.thread?.conversationId) { _, id in
+            if id != nil { composing = false }
+        }
         .refreshable {
             await appState.refreshFollowing()
             if model.thread != nil {
@@ -206,13 +208,29 @@ struct ChatScreen: View {
         }
     }
 
+    private func phaseShows(_ notice: String) -> Bool {
+        if case .error(let message) = model.phase {
+            return message == notice
+        }
+        return false
+    }
+
     private var header: some View {
-        ZohorScreenHeader(
-            title: "التواصل",
-            subtitle: model.thread == nil
-                ? "ثلاث رسائل بلا متابعة. تُفتح إذا تابع كل منكما الآخر."
-                : ""
-        )
+        LahzaBar(title: "الدردشات") {
+            if model.thread == nil, !composing {
+                Button {
+                    composing = true
+                    focus = .username
+                } label: {
+                    Image(systemName: "square.and.pencil")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 36, height: 36)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("محادثة جديدة")
+            }
+        }
     }
 
     private func consumePendingChat() async {
@@ -262,18 +280,14 @@ struct ChatScreen: View {
             }
             .padding(.horizontal, 20)
         case .empty:
-            VStack(alignment: .trailing, spacing: 10) {
-                Text("صندوقك فارغ")
-                    .font(.headline.weight(.semibold))
-                    .foregroundStyle(ZohorTheme.ink)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                Text("ابدأ بالمعرّف المسجّل. ثلاث رسائل بلا متابعة، ومفتوحة إذا تابع كل منكما الآخر.")
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(ZohorTheme.inkMuted)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                Spacer(minLength: 0)
+            VStack {
+                Spacer()
+                Text("ما فيه رسائل")
+                    .font(ZohorFont.body(16))
+                    .foregroundStyle(.white.opacity(0.45))
+                Spacer()
             }
-            .padding(.horizontal, 20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .populated(let conversations):
             ScrollView(showsIndicators: false) {
                 ConversationList(conversations: conversations) { conversation in
@@ -311,6 +325,7 @@ struct ChatScreen: View {
                 .padding(.top, 8)
                 .padding(.bottom, 12)
         }
+        .lahzaBackSwipe { model.closeThread() }
     }
 
     private func threadChrome(_ thread: ChatThread) -> some View {
@@ -419,31 +434,38 @@ private struct ConversationList: View {
     let onOpen: (Conversation) -> Void
 
     var body: some View {
-        VStack(spacing: 2) {
+        VStack(spacing: 0) {
             ForEach(conversations) { conversation in
-                VStack(alignment: .trailing, spacing: 3) {
-                    IdentityName(
-                        displayName: conversation.peerDisplayName,
-                        username: conversation.peerUsername,
-                        fallback: conversation.displayTitle,
-                        fillsWidth: true
-                    )
-                    Button {
-                        onOpen(conversation)
-                    } label: {
-                        Text(conversation.lastMessage?.body ?? "بدون رسائل بعد")
-                            .font(.footnote)
-                            .foregroundStyle(ZohorTheme.inkMuted)
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
+                Button {
+                    onOpen(conversation)
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "bubble.left.and.bubble.right")
+                            .font(.system(size: 16, weight: .regular))
+                            .foregroundStyle(conversation.lastMessage == nil ? Color.white.opacity(0.28) : ZohorTheme.gold)
+                            .frame(width: 28)
+                        VStack(alignment: .trailing, spacing: 3) {
+                            Text(conversation.displayTitle)
+                                .font(ZohorFont.body(16))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                            Text(conversation.lastMessage?.body ?? "ابدأ المحادثة")
+                                .font(ZohorFont.body(12))
+                                .foregroundStyle(.white.opacity(0.45))
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                        }
+                        Text(String(conversation.displayTitle.prefix(1)))
+                            .font(ZohorFont.title(16))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(ZohorTheme.gold.opacity(0.35), in: Circle())
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(conversation.displayTitle)
+                    .padding(.vertical, 10)
                 }
-                .padding(.vertical, 12)
-                if conversation.id != conversations.last?.id {
-                    Divider().opacity(0.35)
-                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(conversation.displayTitle)
             }
         }
     }
